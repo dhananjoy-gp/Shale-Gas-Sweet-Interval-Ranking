@@ -1177,7 +1177,7 @@ def plot_logs(
             fig.text(
                 label_x,
                 label_y,
-                f"SI-{int(row['Rank'])}",
+                str(row["Interval"]),
                 ha="center",
                 va="center",
                 fontsize=12,
