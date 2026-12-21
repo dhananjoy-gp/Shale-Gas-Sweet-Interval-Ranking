@@ -505,7 +505,7 @@ def identify_sweet_intervals(
 
     result_df["Interval"] = (
         "SI-" +
-        result_df["Rank"].astype(str)
+        result_df["Rank"].astype(int).astype(str).str.zfill(2)
     )
 
     output_columns = [
