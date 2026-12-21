@@ -32,7 +32,6 @@ st.title("Shale Gas Sweet Interval Ranking")
 st.caption("Sweet interval identification, scoring and ranking from pre-loaded well-log and laboratory data.")
 st.success(f"Bundled dataset loaded · {len(df):,} depth samples · {len(df.columns)} data columns")
 st.sidebar.header("Analysis settings")
-st.sidebar.caption("No Excel upload required. The source dataset is packaged with this app.")
 
 with st.sidebar.expander("Interval identification", expanded=True):
     min_thickness = st.number_input("Minimum thickness (m)", 0.0, 500.0, 5.0, 0.5)
@@ -70,13 +69,6 @@ with st.sidebar.expander("Shmin and score normalization", expanded=False):
     contrast_cap = st.number_input("Shmin contrast cap (psi/ft)", 0.001, 1.0, 0.05, 0.005, format="%.3f")
     multiplier = st.number_input("Score cap multiplier", 0.1, 20.0, 2.0, 0.1)
 run = st.sidebar.button("Run ranking", type="primary", use_container_width=True)
-
-with st.expander("About the bundled dataset"):
-    a, b, c = st.columns(3)
-    a.metric("Depth samples", f"{len(df):,}")
-    b.metric("Log/data columns", len(df.columns))
-    c.metric("Depth coverage", f"{df.MD.min():.1f}–{df.MD.max():.1f} m")
-    st.dataframe(df.head(8), use_container_width=True, hide_index=True)
 
 if "result" not in st.session_state:
     st.session_state.result = None
@@ -120,14 +112,6 @@ if res is None:
 if res.empty:
     st.warning("No qualifying intervals were identified with the current settings.")
     st.stop()
-
-st.subheader("Ranking overview")
-top = res.iloc[0]
-m1, m2, m3, m4 = st.columns(4)
-m1.metric("Intervals identified", len(res))
-m2.metric("Top interval", top["Interval"])
-m3.metric("Top overall score", f'{top["Overall_Score"]:.3f}')
-m4.metric("Top thickness", f'{top["Thickness_m"]:.1f} m')
 
 st.subheader("Ranked sweet intervals")
 rank_columns = [
@@ -187,56 +171,109 @@ plt_close = plt.close
 plt_close(fig_score)
 
 st.subheader("Well-log view")
-st.caption("Laboratory measurements are overlaid in the same track as their corresponding log-derived parameter.")
-track_options = {
-    "Gamma ray": ["GR"],
-    "Vitrinite reflectance (Log + Lab)": ["Vro", "Vro_lab"],
-    "Deep resistivity": ["RESd"],
-    "Sonic (DTC)": ["DTC"],
-    "Total organic carbon (Log + Lab)": ["TOC", "TOC_lab"],
-    "Total porosity": ["PHIt"],
-    "Water saturation": ["Sw_mod_Archie"],
-    "Total gas (Log + Lab)": ["GmC_Total_mod_Archie_cal", "GmC_lab"],
-    "Brittleness index": ["BI_Rickman"],
-    "Fracability index": ["FI"],
-    "Shmin gradient": ["Sh_min_cal_grad"]
+logs = [
+    "GR",
+    ["Vro", "Vro_lab"],
+    ["RESd", "DTC"],
+    ["TOC", "TOC_lab"],
+    ["GmC_Total_mod_Archie_cal", "GmC_lab"],
+    "FI",
+    "Sh_min_cal_grad"
+]
+
+x_limits = {
+    "GR": (100, 400),
+    "Vro": (0, 2),
+    "Vro_lab": (0, 2),
+    "PHIt": (-0.1, 0.3),
+    "Sw_mod_Archie": (0, 1),
+    "YMOD_cal": (0, 30),
+    "PR_cal": (0.15, 0.35),
+    "RESd": (1, 1000),
+    "DTC": (120, 40),
+    "TOC": (0, 10),
+    "TOC_lab": (0, 10),
+    "BI_Rickman": (0, 1),
+    "FI": (0, 1),
+    "Sh_min_cal_grad": (0.3, 1.2),
+    "GmC_Total_mod_Archie_cal": (0, 5),
+    "GmC_lab": (0, 5)
 }
-selected_names = st.multiselect("Log tracks", list(track_options),
-    default=["Gamma ray", "Vitrinite reflectance (Log + Lab)",
-             "Total organic carbon (Log + Lab)", "Fracability index", "Shmin gradient"])
-md_min, md_max = float(df.MD.min()), float(df.MD.max())
-default_depth = (max(md_min, 1948.0), min(md_max, 2420.0))
-if default_depth[0] >= default_depth[1]:
-    default_depth = (md_min, md_max)
-depth_range = st.slider("Depth range (m)", min_value=md_min, max_value=md_max,
-    value=default_depth)
-if selected_names:
-    selected_tracks = [track_options[name] for name in selected_names]
-    colors = {"GR": "green", "Vro": "darkorange", "Vro_lab": "red", "RESd": "black",
-        "DTC": "blue", "TOC": "teal", "TOC_lab": "red", "PHIt": "brown",
-        "Sw_mod_Archie": "dodgerblue", "GmC_Total_mod_Archie_cal": "darkorange",
-        "GmC_lab": "purple", "BI_Rickman": "0.3", "FI": "magenta", "Sh_min_cal_grad": "blue"}
-    limits = {"GR": (100, 400), "Vro": (0, 2), "Vro_lab": (0, 2), "RESd": (1, 1000),
-        "DTC": (40, 120), "TOC": (0, 10), "TOC_lab": (0, 10), "PHIt": (-0.1, 0.3),
-        "Sw_mod_Archie": (0, 1), "GmC_Total_mod_Archie_cal": (0, 5),
-        "GmC_lab": (0, 5), "BI_Rickman": (0, 1), "FI": (0, 1), "Sh_min_cal_grad": (0.3, 1.2)}
-    labels = {"GR": "Gamma ray (API)", "Vro": "Vro Log (%)", "Vro_lab": "Vro Lab (%)",
-        "RESd": "Deep resistivity (ohm·m)", "DTC": "Sonic (µs/ft)",
-        "TOC": "TOC Log (wt. %)", "TOC_lab": "TOC Lab (wt. %)",
-        "PHIt": "Total porosity", "Sw_mod_Archie": "Water saturation",
-        "GmC_Total_mod_Archie_cal": "Total gas (m³/t)", "GmC_lab": "Lab gas (m³/t)",
-        "BI_Rickman": "Brittleness index", "FI": "Fracability index",
-        "Sh_min_cal_grad": "Shmin gradient (psi/ft)"}
-    try:
-        fig = plot_logs(df, selected_tracks, depth_col="MD", ymin=depth_range[0], ymax=depth_range[1],
-            color_map=colors, x_limits=limits, x_labels=labels, x_scales={"RESd": "log"},
-            scatter_logs=["Vro_lab", "TOC_lab", "GmC_lab"], sweet_intervals=res)
-        st.pyplot(fig, use_container_width=True)
-        plt.close(fig)
-    except Exception as e:
-        st.warning(f"Plot generation issue: {e}")
-else:
-    st.info("Select one or more log tracks to display.")
+
+color_map = {
+    "GR": "green",
+    "Vro": "darkorange",
+    "Vro_lab": "red",
+    "PHIt": "brown",
+    "Sw_mod_Archie": "dodgerblue",
+    "YMOD_cal": "purple",
+    "PR_cal": "darkorange",
+    "RESd": "black",
+    "DTC": "blue",
+    "TOC": "teal",
+    "TOC_lab": "red",
+    "BI_Rickman": "0.3",
+    "FI": "magenta",
+    "Sh_min_cal_grad": "blue",
+    "GmC_Total_mod_Archie_cal": "darkorange",
+    "GmC_lab": "purple"
+}
+
+x_divisions = {
+    "GR": 3,
+    "YMOD_cal": 3,
+    "GmC_Total_mod_Archie_cal": 5,
+    "GmC_lab": 5,
+    "Sh_min_cal_grad": 3,
+}
+
+x_scales = {"RESd": "log"}
+
+x_labels = {
+    "GR": "GR (API)",
+    "Vro": "Vro (%)",
+    "Vro_lab": "Vro Lab (%)",
+    "RESd": "RESd (ohm m)",
+    "DTC": "DTC (us/ft)",
+    "TOC": "TOC (wt. %)",
+    "TOC_lab": "TOC_lab (wt. %)",
+    "Sw_mod_Archie": "Sw",
+    "GmC_Total_mod_Archie_cal": "GC_Total (m3/t)",
+    "GmC_lab": "GC_lab (m3/t)",
+    "BI_Rickman": "BI",
+    "FI": "FI",
+    "Sh_min_cal_grad": "Sh_min_grad (psi/ft)"
+}
+
+fills = [
+    dict(
+        track=2,
+        curve1="DTC",
+        curve2="RESd",
+        condition="left",
+        color="yellow",
+        alpha=0.8
+    )
+]
+
+try:
+    fig = plot_logs(
+        df,
+        logs,
+        ymax=2421,
+        color_map=color_map,
+        x_limits=x_limits,
+        x_labels=x_labels,
+        x_scales=x_scales,
+        x_divisions=x_divisions,
+        fills=fills,
+        scatter_logs=["Vro_lab", "TOC_lab", "GmC_lab"],
+        sweet_intervals=res
+    )
+    st.pyplot(fig, use_container_width=True)
+    plt.close(fig)
+except Exception as e:
+    st.warning(f"Plot generation issue: {e}")
 
 with st.expander("Full results table"):
     st.dataframe(res, use_container_width=True, hide_index=True)
