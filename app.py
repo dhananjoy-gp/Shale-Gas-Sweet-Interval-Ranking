@@ -100,14 +100,37 @@ if run:
             st.error(f"Ranking failed: {e}")
 
 res = st.session_state.result
+
+st.subheader("How the overall score is calculated")
+fig_flow, ax_flow = plt.subplots(figsize=(11, 4.2))
+ax_flow.set_xlim(0, 11)
+ax_flow.set_ylim(0, 4.2)
+ax_flow.axis("off")
+
+from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
+
+def add_flow_box(x, y, w, h, title, detail, facecolor):
+    patch = FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.08,rounding_size=0.12",
+                           linewidth=1.2, edgecolor="#64748b", facecolor=facecolor)
+    ax_flow.add_patch(patch)
+    ax_flow.text(x + w/2, y + h*0.66, title, ha="center", va="center", fontsize=10, fontweight="bold")
+    ax_flow.text(x + w/2, y + h*0.30, detail, ha="center", va="center", fontsize=8, wrap=True)
+
+add_flow_box(0.2, 2.75, 3.0, 1.05, "Quality score", f"TOC {tocw}% · Vro {vrow}% · Gas {gasw}%\nFI {fiw}% · Shmin {shw}%", "#e8f1fb")
+add_flow_box(0.2, 1.45, 3.0, 0.85, "Thickness score", "Based on interval thickness", "#fff1dc")
+add_flow_box(0.2, 0.25, 3.0, 0.85, "Depth score", "Based on interval depth", "#e8f5ed")
+add_flow_box(7.5, 1.55, 3.1, 1.45, "Overall score", "Weighted sum of the three contributions", "#f0eafa")
+for y, weight in [(3.275, qw), (1.875, tw), (0.675, dw)]:
+    ax_flow.add_patch(FancyArrowPatch((3.25, y), (7.35, 2.275), arrowstyle="-|>", mutation_scale=14,
+                                      linewidth=1.4, color="#64748b"))
+    ax_flow.text(5.15, y + (0.15 if y > 2 else -0.2), f"× {weight}%", ha="center", va="center", fontsize=9)
+fig_flow.tight_layout()
+st.pyplot(fig_flow, use_container_width=True)
+plt.close(fig_flow)
+st.caption("Overall Score = (Quality Score × Quality weight) + (Thickness Score × Thickness weight) + (Depth Score × Depth weight). The weights are set in the sidebar and must total 100%.")
+
 if res is None:
     st.info("Choose the analysis settings in the sidebar and click **Run ranking**.")
-    st.markdown("#### Default scoring")
-    cols = st.columns(3)
-    cols[0].metric("Quality", "80%")
-    cols[1].metric("Thickness", "15%")
-    cols[2].metric("Depth", "5%")
-    st.caption("Higher quality and thickness scores are better. A lower interval depth receives a higher depth score.")
     st.stop()
 if res.empty:
     st.warning("No qualifying intervals were identified with the current settings.")

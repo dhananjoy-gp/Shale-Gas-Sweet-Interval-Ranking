@@ -505,7 +505,7 @@ def identify_sweet_intervals(
 
     result_df["Interval"] = (
         "SI-" +
-        result_df["Rank"].astype(str).str.zfill(2)
+        result_df["Rank"].astype(str)
     )
 
     output_columns = [
@@ -1177,7 +1177,7 @@ def plot_logs(
             fig.text(
                 label_x,
                 label_y,
-                f"R{int(row['Rank'])}",
+                f"SI-{int(row['Rank'])}",
                 ha="center",
                 va="center",
                 fontsize=12,
