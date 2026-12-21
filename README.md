@@ -1,21 +1,20 @@
-# Shale Gas Sweet Interval Ranking App
+# Sweet Interval Ranking App
+
+A Streamlit application for identifying and ranking shale-gas sweet intervals. The Excel dataset is bundled with the application, so users do not need to upload a file.
 
 ## Run locally
+
 1. Install Python 3.10 or newer.
-2. Install dependencies: `pip install -r requirements.txt`
-3. Start the app: `streamlit run app.py`
+2. Extract this ZIP file.
+3. Open a terminal in the extracted folder and run `pip install -r requirements.txt`.
+4. Run `streamlit run app.py`.
 
-The app loads `DataFrame_for_Ranking.xlsx` automatically from its own folder. Users do not upload a dataset.
+On Windows, `Run_App_Windows.bat` can be used after Python and the requirements are installed.
 
-## Publish a public URL
-1. Create a GitHub repository and upload all files in this folder.
-2. Open https://share.streamlit.io/ and sign in.
-3. Deploy the repository, selecting `app.py` as the main file.
-4. Share the generated public URL.
+## Deploy to Streamlit Community Cloud
 
-## Notes
-- The default Shmin input is `Sh_min_cal_grad`.
-- Default overall weights are Quality 80%, Thickness 15%, Depth 5%.
-- Quality component weights default to 20% each for TOC, Vro, Gas, FI and Shmin.
-- Log/laboratory contribution defaults to 30%/70%.
-- Results can be downloaded as an Excel workbook.
+1. Upload the contents of this folder to the GitHub repository connected to your Streamlit app.
+2. Keep `app.py`, `shale_gas_analysis_shmin_grad.py`, `DataFrame_for_Ranking.xlsx`, and `requirements.txt` in the same repository folder.
+3. In Streamlit Community Cloud, select that repository and `app.py` as the entry point, or let the existing deployment redeploy after the commit.
+
+The app includes editable interval and scoring settings, a ranked interval table, weighted score composition, paired log/lab tracks, and Excel export.
