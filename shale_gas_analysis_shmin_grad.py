@@ -465,29 +465,40 @@ def identify_sweet_intervals(
 
     result_df = pd.DataFrame(results)
 
-    max_thickness = result_df["Thickness_m"].max()
+    # Thickness score: map the thinnest-to-thickest qualifying interval
+    # range to 0.4-0.8. If all intervals have equal thickness, use 0.6.
+    min_thickness_value = result_df["Thickness_m"].min()
+    max_thickness_value = result_df["Thickness_m"].max()
+    if np.isclose(max_thickness_value, min_thickness_value):
+        result_df["Thickness_Score"] = 0.6
+    else:
+        result_df["Thickness_Score"] = (
+            0.4 + 0.4 *
+            (result_df["Thickness_m"] - min_thickness_value) /
+            (max_thickness_value - min_thickness_value)
+        )
 
-    result_df["Thickness_Score"] = (
-        result_df["Thickness_m"] / max_thickness
-    )
-
-    # Relative depth score: the shallowest interval scores 1 and the deepest 0.
-    # Interval midpoint is used so the score represents the interval as a whole.
+    # Depth score: deeper interval midpoints score higher, on a fixed
+    # 0.4-0.8 scale. If all midpoints are equal, use 0.6.
     interval_midpoint = (result_df["Top_MD"] + result_df["Base_MD"]) / 2
     shallowest = interval_midpoint.min()
     deepest = interval_midpoint.max()
-
     if np.isclose(deepest, shallowest):
-        result_df["Depth_Score"] = 1.0
+        result_df["Depth_Score"] = 0.6
     else:
         result_df["Depth_Score"] = (
-            (deepest - interval_midpoint) / (deepest - shallowest)
+            0.4 + 0.4 *
+            (interval_midpoint - shallowest) / (deepest - shallowest)
         )
 
+    # Explicit weighted components used in the overall score.
+    result_df["Quality_Weighted_Score"] = quality_weight * result_df["Quality_Score"]
+    result_df["Thickness_Weighted_Score"] = thickness_weight * result_df["Thickness_Score"]
+    result_df["Depth_Weighted_Score"] = depth_weight * result_df["Depth_Score"]
     result_df["Overall_Score"] = (
-        quality_weight * result_df["Quality_Score"] +
-        thickness_weight * result_df["Thickness_Score"] +
-        depth_weight * result_df["Depth_Score"]
+        result_df["Quality_Weighted_Score"] +
+        result_df["Thickness_Weighted_Score"] +
+        result_df["Depth_Weighted_Score"]
     )
 
     # --------------------------------------------------------
@@ -520,6 +531,7 @@ def identify_sweet_intervals(
         "Shmin_grad_sweet", "Shmin_grad_over", "Shmin_grad_under",
         "Shmin_grad_over_contrast", "Shmin_grad_under_contrast", "Shmin_grad_contrast",
         "Quality_Score", "Thickness_Score", "Depth_Score",
+        "Quality_Weighted_Score", "Thickness_Weighted_Score", "Depth_Weighted_Score",
         "Overall_Score"
     ]
 

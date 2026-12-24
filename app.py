@@ -51,12 +51,12 @@ with st.sidebar.expander("Overall score weights", expanded=False):
     total_overall = qw + tw + dw
     st.caption(f"Total: {total_overall}% {'✓' if total_overall == 100 else '· adjust to 100%'}")
 with st.sidebar.expander("Quality component weights", expanded=False):
-    st.caption("Must total 100%. Shmin contribution is fixed at 20%.")
+    st.caption("All five components must total 100%.")
     tocw = st.number_input("TOC (%)", 0, 100, 20)
     vrow = st.number_input("Vro (%)", 0, 100, 20)
     gasw = st.number_input("Gas (%)", 0, 100, 20)
     fiw = st.number_input("FI (%)", 0, 100, 20)
-    shw = 20
+    shw = st.number_input("Shmin (%)", 0, 100, 20)
     total_quality = tocw + vrow + gasw + fiw + shw
     st.caption(f"Total: {total_quality}% {'✓' if total_quality == 100 else '· adjust to 100%'}")
 run = st.sidebar.button("Run ranking", type="primary", use_container_width=True)
@@ -85,7 +85,10 @@ if run:
             st.session_state.settings = {
                 "Overall": f"Quality {qw}%, Thickness {tw}%, Depth {dw}%",
                 "Quality": f"TOC {tocw}%, Vro {vrow}%, Gas {gasw}%, FI {fiw}%, Shmin {shw}%",
-                "Data contribution": "Logs 30%, Lab 70%"
+                "Data contribution": "Logs 30%, Lab 70%",
+                "quality_weight_value": qw/100,
+                "thickness_weight_value": tw/100,
+                "depth_weight_value": dw/100
             }
         except Exception as e:
             st.error(f"Ranking failed: {e}")
@@ -107,7 +110,7 @@ def add_flow_box(x, y, w, h, title, detail, facecolor):
     ax_flow.text(x + w/2, y + h*0.66, title, ha="center", va="center", fontsize=10, fontweight="bold")
     ax_flow.text(x + w/2, y + h*0.30, detail, ha="center", va="center", fontsize=8, wrap=True)
 
-add_flow_box(0.2, 2.75, 3.0, 1.05, "Quality score", f"TOC {tocw}% · Vro {vrow}% · Gas {gasw}%\nFI {fiw}% · Shmin fixed 20%", "#e8f1fb")
+add_flow_box(0.2, 2.75, 3.0, 1.05, "Quality score", f"TOC {tocw}% · Vro {vrow}% · Gas {gasw}%\nFI {fiw}% · Shmin {shw}%", "#e8f1fb")
 add_flow_box(0.2, 1.45, 3.0, 0.85, "Thickness score", "Based on interval thickness", "#fff1dc")
 add_flow_box(0.2, 0.25, 3.0, 0.85, "Depth score", "Based on interval depth", "#e8f5ed")
 add_flow_box(7.5, 1.55, 3.1, 1.45, "Overall score", "Weighted sum of the three contributions", "#f0eafa")
@@ -127,19 +130,28 @@ if res.empty:
     st.warning("No qualifying intervals were identified with the current settings.")
     st.stop()
 
+# Use the weights that produced the displayed results, even if sidebar controls
+# have since been changed without rerunning the ranking.
+used_qw = st.session_state.settings.get("quality_weight_value", 0.8)
+used_tw = st.session_state.settings.get("thickness_weight_value", 0.15)
+used_dw = st.session_state.settings.get("depth_weight_value", 0.05)
+
 st.subheader("Ranked sweet intervals")
 rank_columns = [
     "Rank", "Interval", "Top_MD", "Base_MD", "Thickness_m",
     "TOC_log", "TOC_lab", "Vro_log", "Vro_lab", "Gas_log", "Gas_lab",
     "FI", "Shmin_grad_sweet", "Shmin_grad_contrast",
-    "Quality_Score", "Thickness_Score", "Depth_Score", "Overall_Score"
+    "Quality_Score", "Thickness_Score", "Depth_Score",
+    "Quality_Weighted_Score", "Thickness_Weighted_Score", "Depth_Weighted_Score",
+    "Overall_Score"
 ]
 rank_headers = [
     "Rank", "Interval", "Top MD (m)", "Base MD (m)", "Thickness (m)",
     "TOC Log (%)", "TOC Lab (%)", "Vro Log (%)", "Vro Lab (%)",
     "Gas Log", "Gas Lab", "Fracability Index", "Shmin Gradient (psi/ft)",
     "Shmin Contrast (psi/ft)", "Quality Score", "Thickness Score",
-    "Depth Score", "Overall Score"
+    "Depth Score", f"Quality × {used_qw:g}",
+    f"Thickness × {used_tw:g}", f"Depth × {used_dw:g}", "Overall Score"
 ]
 ranked = res[rank_columns].copy()
 ranked.columns = rank_headers
@@ -158,15 +170,15 @@ st.download_button("Download results as Excel", buffer, file_name="Sweet_Interva
 
 st.subheader("Score comparison")
 score_plot = res[["Interval", "Quality_Score", "Thickness_Score", "Depth_Score"]].copy()
-score_plot["Quality contribution"] = score_plot["Quality_Score"] * (qw / 100)
-score_plot["Thickness contribution"] = score_plot["Thickness_Score"] * (tw / 100)
-score_plot["Depth contribution"] = score_plot["Depth_Score"] * (dw / 100)
+score_plot["Quality contribution"] = res["Quality_Weighted_Score"]
+score_plot["Thickness contribution"] = res["Thickness_Weighted_Score"]
+score_plot["Depth contribution"] = res["Depth_Weighted_Score"]
 fig_score, ax_score = plt.subplots(figsize=(10, max(3.2, 0.48 * len(score_plot))))
 left = np.zeros(len(score_plot))
 for col, label, color in [
-    ("Quality contribution", f"Quality × {qw}%", "#2878B5"),
-    ("Thickness contribution", f"Thickness × {tw}%", "#E39A35"),
-    ("Depth contribution", f"Depth × {dw}%", "#4C9A70")
+    ("Quality contribution", f"Quality × {used_qw:g}", "#2878B5"),
+    ("Thickness contribution", f"Thickness × {used_tw:g}", "#E39A35"),
+    ("Depth contribution", f"Depth × {used_dw:g}", "#4C9A70")
 ]:
     vals = score_plot[col].fillna(0).to_numpy()
     ax_score.barh(score_plot["Interval"], vals, left=left, label=label, color=color)
@@ -290,4 +302,9 @@ except Exception as e:
     st.warning(f"Plot generation issue: {e}")
 
 with st.expander("Full results table"):
-    st.dataframe(res, use_container_width=True, hide_index=True)
+    full_results = res.rename(columns={
+        "Quality_Weighted_Score": f"Quality × {used_qw:g}",
+        "Thickness_Weighted_Score": f"Thickness × {used_tw:g}",
+        "Depth_Weighted_Score": f"Depth × {used_dw:g}"
+    })
+    st.dataframe(full_results, use_container_width=True, hide_index=True)

@@ -2,6 +2,13 @@
 
 A Streamlit application for identifying and ranking shale-gas sweet intervals. The Excel dataset is bundled with the application, so users do not need to upload a file.
 
+## Scoring logic
+
+- Thickness and depth scores are scaled from 0.4 to 0.8. Thicker intervals receive higher thickness scores; deeper interval midpoints receive higher depth scores. If all qualifying intervals have the same value for either parameter, that component is assigned 0.6.
+- Quality component weights include TOC, Vro, Gas, FI, and Shmin. Users can adjust all five weights, which must total 100%.
+- The overall score is the sum of the quality, thickness, and depth weighted scores.
+- Both the ranked table and full results table show the three weighted score contributions.
+
 ## Run locally
 
 1. Install Python 3.10 or newer.
@@ -15,6 +22,4 @@ On Windows, `Run_App_Windows.bat` can be used after Python and the requirements 
 
 1. Upload the contents of this folder to the GitHub repository connected to your Streamlit app.
 2. Keep `app.py`, `shale_gas_analysis_shmin_grad.py`, `DataFrame_for_Ranking.xlsx`, and `requirements.txt` in the same repository folder.
-3. In Streamlit Community Cloud, select that repository and `app.py` as the entry point, or let the existing deployment redeploy after the commit.
-
-The app includes editable interval and scoring settings, a ranked interval table, weighted score composition, paired log/lab tracks, and Excel export.
+3. Commit the changes. Streamlit Community Cloud should redeploy the app automatically.
