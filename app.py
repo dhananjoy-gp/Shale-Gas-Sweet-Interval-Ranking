@@ -50,7 +50,6 @@ with st.sidebar.expander("Overall score weights", expanded=False):
     st.caption(f"Total: {total_overall}% {'✓' if total_overall == 100 else '· adjust to 100%'}")
 with st.sidebar.expander("Quality Scoring Parameters", expanded=False):
     st.caption("These parameters affect scoring after sweet intervals have been identified.")
-    contrast_cap = st.number_input("Shmin contrast for full score (psi/ft)", 0.001, 1.0, 0.05, 0.005, format="%.3f")
     st.caption("Shmin does not affect interval identification.")
     st.markdown("<hr style='margin: 0.25rem 0 0.45rem 0;'>", unsafe_allow_html=True)
     st.caption("Quality component weights. Must total 100%.")
@@ -80,14 +79,13 @@ if run:
                 toc_weight=tocw/100, vro_weight=vrow/100, gas_weight=gasw/100,
                 fi_weight=fiw/100, shmin_weight=shw/100,
                 shmin_col="Sh_min_cal_grad", shmin_adjacent_thickness=5.0,
-                shmin_contrast_cap=contrast_cap, log_weight=0.3,
+                shmin_contrast_cap=0.05, log_weight=0.3,
                 lab_weight=0.7, score_cap_multiplier=2.0
             )
             st.session_state.result = res
             st.session_state.settings = {
                 "Overall": f"Quality {qw}%, Thickness {tw}%, Depth {dw}%",
                 "Quality": f"TOC {tocw}%, Vro {vrow}%, Gas {gasw}%, FI {fiw}%, Shmin {shw}%",
-                "Shmin contrast for full score (psi/ft)": contrast_cap,
                 "Data contribution": "Logs 30%, Lab 70%",
                 "quality_weight_value": qw/100,
                 "thickness_weight_value": tw/100,
@@ -222,13 +220,34 @@ ranked = res.reindex(columns=rank_columns).copy()
 ranked.columns = pd.MultiIndex.from_tuples([column_groups[c] for c in rank_columns])
 ranked = ranked.style.format(precision=3, na_rep="-")
 st.dataframe(ranked, use_container_width=True, hide_index=True)
-# Keep the Excel export's headers readable and compatible with spreadsheet apps.
+# Export with a true two-row grouped header. Group names occupy a merged row above subheaders.
 ranked_export = res.reindex(columns=rank_columns).copy()
-ranked_export.columns = [f"{column_groups[c][0]} | {column_groups[c][1]}" for c in rank_columns]
-
 buffer = io.BytesIO()
 with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-    ranked_export.to_excel(writer, index=False, sheet_name="Sweet Interval Ranking")
+    ranked_export.to_excel(writer, index=False, header=False, startrow=2, sheet_name="Sweet Interval Ranking")
+    ws = writer.sheets["Sweet Interval Ranking"]
+    groups = [column_groups[c][0] for c in rank_columns]
+    subheaders = [column_groups[c][1] for c in rank_columns]
+    for col_idx, group in enumerate(groups, start=1):
+        ws.cell(row=1, column=col_idx, value=group)
+        ws.cell(row=2, column=col_idx, value=subheaders[col_idx - 1])
+    # Merge adjacent columns belonging to the same group, including single-column groups as plain headers.
+    start = 1
+    while start <= len(groups):
+        end = start
+        while end < len(groups) and groups[end] == groups[start - 1]:
+            end += 1
+        if end > start:
+            ws.merge_cells(start_row=1, start_column=start, end_row=1, end_column=end)
+        start = end + 1
+    from openpyxl.styles import Alignment, Font, PatternFill
+    for row in ws.iter_rows(min_row=1, max_row=2, max_col=len(rank_columns)):
+        for cell in row:
+            cell.font = Font(bold=True)
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            cell.fill = PatternFill("solid", fgColor="D9EAF7")
+    ws.freeze_panes = "A3"
+    ws.auto_filter.ref = f"A2:{ws.cell(row=2, column=len(rank_columns)).column_letter}{ws.max_row}"
     pd.DataFrame([{"Setting": k, "Value": v} for k, v in st.session_state.settings.items()]).to_excel(
         writer, index=False, sheet_name="Scoring Weights")
 buffer.seek(0)
@@ -368,10 +387,3 @@ try:
 except Exception as e:
     st.warning(f"Plot generation issue: {e}")
 
-with st.expander("Full results table"):
-    full_results = res.rename(columns={
-        "Quality_Weighted_Score": f"Quality × {used_qw:g}",
-        "Thickness_Weighted_Score": f"Thickness × {used_tw:g}",
-        "Depth_Weighted_Score": f"Depth × {used_dw:g}"
-    })
-    st.dataframe(full_results, use_container_width=True, hide_index=True)
