@@ -153,7 +153,20 @@ rank_headers = [
     "Depth Score", f"Quality × {used_qw:g}",
     f"Thickness × {used_tw:g}", f"Depth × {used_dw:g}", "Overall Score"
 ]
-ranked = res[rank_columns].copy()
+# Build the display table defensively. This also keeps the app compatible
+# with cached results or an older helper-module output schema after deployment.
+weighted_score_sources = {
+    "Quality_Weighted_Score": ("Quality_Score", used_qw),
+    "Thickness_Weighted_Score": ("Thickness_Score", used_tw),
+    "Depth_Weighted_Score": ("Depth_Score", used_dw),
+}
+for weighted_col, (base_col, weight) in weighted_score_sources.items():
+    if weighted_col not in res.columns and base_col in res.columns:
+        res[weighted_col] = res[base_col] * weight
+
+# Optional presentation fields may not exist in older cached results.
+# Reindexing avoids a KeyError while retaining the requested column order.
+ranked = res.reindex(columns=rank_columns).copy()
 ranked.columns = rank_headers
 st.dataframe(ranked.style.format({c: "{:.3f}" for c in rank_headers[2:] if c not in ["Top MD (m)", "Base MD (m)", "Thickness (m)"]} | {
     "Top MD (m)": "{:.2f}", "Base MD (m)": "{:.2f}", "Thickness (m)": "{:.2f}"
