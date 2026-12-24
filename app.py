@@ -13,6 +13,8 @@ st.markdown("""
 <style>
 .block-container {padding-top: 1.7rem; padding-bottom: 2.5rem;}
 [data-testid="stMetric"] {background:#f5f7fa;border:1px solid #e5eaf0;padding:12px 16px;border-radius:12px;}
+[data-testid="stDataFrame"] {width:100% !important; min-width:0 !important;}
+[data-testid="stDataFrame"] [role="grid"] {width:100% !important;}
 </style>
 """, unsafe_allow_html=True)
 
@@ -30,7 +32,6 @@ except Exception as e:
 
 st.title("Shale Gas Sweet Interval Ranking")
 st.caption("Sweet interval identification, scoring and ranking from pre-loaded well-log and laboratory data.")
-st.success(f"Bundled dataset loaded · {len(df):,} depth samples · {len(df.columns)} data columns")
 st.sidebar.header("Analysis settings")
 
 with st.sidebar.expander("Interval Identification Criteria", expanded=False):
@@ -49,9 +50,6 @@ with st.sidebar.expander("Overall score weights", expanded=False):
     total_overall = qw + tw + dw
     st.caption(f"Total: {total_overall}% {'✓' if total_overall == 100 else '· adjust to 100%'}")
 with st.sidebar.expander("Quality Scoring Parameters", expanded=False):
-    st.caption("These parameters affect scoring after sweet intervals have been identified.")
-    st.caption("Shmin does not affect interval identification.")
-    st.markdown("<hr style='margin: 0.25rem 0 0.45rem 0;'>", unsafe_allow_html=True)
     st.caption("Quality component weights. Must total 100%.")
     tocw = st.number_input("TOC (%)", 0, 100, 20)
     vrow = st.number_input("Vro (%)", 0, 100, 20)
@@ -218,8 +216,10 @@ column_groups = {
 }
 ranked = res.reindex(columns=rank_columns).copy()
 ranked.columns = pd.MultiIndex.from_tuples([column_groups[c] for c in rank_columns])
-ranked = ranked.style.format(precision=3, na_rep="-")
-st.dataframe(ranked, use_container_width=True, hide_index=True)
+ranked = ranked.style.format(precision=3, na_rep="-").set_table_styles([
+    {"selector": "th.col26", "props": [("min-width", "150px"), ("width", "150px")]},
+])
+st.dataframe(ranked, width="stretch", hide_index=True)
 # Export with a true two-row grouped header. Group names occupy a merged row above subheaders.
 ranked_export = res.reindex(columns=rank_columns).copy()
 buffer = io.BytesIO()
@@ -240,12 +240,40 @@ with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
         if end > start:
             ws.merge_cells(start_row=1, start_column=start, end_row=1, end_column=end)
         start = end + 1
-    from openpyxl.styles import Alignment, Font, PatternFill
-    for row in ws.iter_rows(min_row=1, max_row=2, max_col=len(rank_columns)):
+    from openpyxl.styles import Alignment, Font, PatternFill, Border, Side
+    thin = Side(style="thin", color="808080")
+    thick = Side(style="medium", color="404040")
+    # Apply normal cell borders throughout, with thick separators between column groups.
+    group_ends = {i for i in range(1, len(groups) + 1)
+                  if i == len(groups) or groups[i - 1] != groups[i]}
+    for row in ws.iter_rows(min_row=1, max_row=ws.max_row, max_col=len(rank_columns)):
         for cell in row:
-            cell.font = Font(bold=True)
-            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-            cell.fill = PatternFill("solid", fgColor="D9EAF7")
+            left_side = thick if cell.column == 1 else thin
+            right_side = thick if cell.column in group_ends else thin
+            top_side = thick if cell.row == 1 else thin
+            bottom_side = thick if cell.row == 2 or cell.row == ws.max_row else thin
+            cell.border = Border(left=left_side, right=right_side, top=top_side, bottom=bottom_side)
+            if cell.row <= 2:
+                cell.font = Font(bold=True)
+                cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+                cell.fill = PatternFill("solid", fgColor="D9EAF7")
+            else:
+                cell.alignment = Alignment(vertical="center")
+    # Practical widths and print layout for a readable workbook.
+    for col_idx, subheader in enumerate(subheaders, start=1):
+        letter = ws.cell(row=2, column=col_idx).column_letter
+        ws.column_dimensions[letter].width = min(max(len(str(subheader)) + 3, 12), 22)
+    ws.row_dimensions[1].height = 24
+    ws.row_dimensions[2].height = 30
+    ws.sheet_view.showGridLines = False
+    ws.page_margins.left = 0.25
+    ws.page_margins.right = 0.25
+    ws.page_margins.top = 0.5
+    ws.page_margins.bottom = 0.5
+    ws.page_setup.orientation = "landscape"
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.freeze_panes = "A3"
     ws.auto_filter.ref = f"A2:{ws.cell(row=2, column=len(rank_columns)).column_letter}{ws.max_row}"
     pd.DataFrame([{"Setting": k, "Value": v} for k, v in st.session_state.settings.items()]).to_excel(
