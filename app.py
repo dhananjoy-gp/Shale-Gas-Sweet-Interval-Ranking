@@ -41,7 +41,6 @@ with st.sidebar.expander("Interval Identification Criteria", expanded=False):
     fi_threshold = st.number_input("Fracability index cut-off", 0.01, 1.0, 0.5, 0.01)
     min_thickness = st.number_input("Minimum thickness (m)", 0.0, 500.0, 5.0, 0.5)
     gap_threshold = st.number_input("Gap threshold (m)", 0.0, 100.0, 4.0, 0.5)
-    smooth_window = st.number_input("Smoothing window (samples)", 1, 101, 5, 2)
 with st.sidebar.expander("Overall score weights", expanded=False):
     st.caption("Must total 100%.")
     qw = st.number_input("Quality (%)", 0, 100, 80)
@@ -53,7 +52,7 @@ with st.sidebar.expander("Quality Scoring Parameters", expanded=False):
     st.caption("These parameters affect scoring after sweet intervals have been identified.")
     contrast_cap = st.number_input("Shmin contrast for full score (psi/ft)", 0.001, 1.0, 0.05, 0.005, format="%.3f")
     st.caption("Shmin does not affect interval identification.")
-    st.divider()
+    st.markdown("<hr style='margin: 0.25rem 0 0.45rem 0;'>", unsafe_allow_html=True)
     st.caption("Quality component weights. Must total 100%.")
     tocw = st.number_input("TOC (%)", 0, 100, 20)
     vrow = st.number_input("Vro (%)", 0, 100, 20)
@@ -74,7 +73,7 @@ if run:
         try:
             res = identify_sweet_intervals(
                 df, depth_col="MD", min_thickness=min_thickness,
-                gap_threshold=gap_threshold, smooth_window=int(smooth_window),
+                gap_threshold=gap_threshold, smooth_window=5,
                 toc_threshold=toc_threshold, vro_threshold=vro_threshold,
                 gas_threshold=gas_threshold, fi_threshold=fi_threshold,
                 quality_weight=qw/100, thickness_weight=tw/100, depth_weight=dw/100,
@@ -208,10 +207,10 @@ column_groups = {
     "Gas_Score": ("Gas Content", "Score"),
     "FI": ("Fracability", "FI"),
     "FI_Score": ("Fracability", "Score"),
-    "Shmin_grad_sweet": ("Mechanical Properties", "Shmin Gradient (psi/ft)"),
-    "Shmin_grad_contrast": ("Mechanical Properties", "Shmin Contrast (psi/ft)"),
-    "Shmin_Score": ("Mechanical Properties", "Score"),
-    "Quality_Score": ("Quality", "Quality Score"),
+    "Shmin_grad_sweet": ("Shmin", "Gradient (psi/ft)"),
+    "Shmin_grad_contrast": ("Shmin", "Contrast (psi/ft)"),
+    "Shmin_Score": ("Shmin", "Score"),
+    "Quality_Score": ("Ranking Scores", "Quality Score"),
     "Thickness_Score": ("Ranking Scores", "Thickness Score"),
     "Depth_Score": ("Ranking Scores", "Depth Score"),
     "Quality_Weighted_Score": ("Weighted Contributions", f"Quality × {used_qw:g}"),
@@ -229,7 +228,7 @@ ranked_export.columns = [f"{column_groups[c][0]} | {column_groups[c][1]}" for c 
 
 buffer = io.BytesIO()
 with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-    ranked.to_excel(writer, index=False, sheet_name="Sweet Interval Ranking")
+    ranked_export.to_excel(writer, index=False, sheet_name="Sweet Interval Ranking")
     pd.DataFrame([{"Setting": k, "Value": v} for k, v in st.session_state.settings.items()]).to_excel(
         writer, index=False, sheet_name="Scoring Weights")
 buffer.seek(0)
