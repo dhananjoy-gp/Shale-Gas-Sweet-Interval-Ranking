@@ -130,11 +130,49 @@ if res.empty:
     st.warning("No qualifying intervals were identified with the current settings.")
     st.stop()
 
+# Recalculate the two secondary scores in the app layer as well. This prevents
+# an older helper-module result or a previously stored session result from
+# displaying the former 0-1 min-max scores.
+res = res.copy()
+min_thickness_value = res["Thickness_m"].min()
+max_thickness_value = res["Thickness_m"].max()
+if np.isclose(max_thickness_value, min_thickness_value):
+    res["Thickness_Score"] = 0.6
+else:
+    res["Thickness_Score"] = 0.4 + 0.4 * (
+        (res["Thickness_m"] - min_thickness_value) /
+        (max_thickness_value - min_thickness_value)
+    )
+
+interval_midpoint = (res["Top_MD"] + res["Base_MD"]) / 2
+shallowest = interval_midpoint.min()
+deepest = interval_midpoint.max()
+if np.isclose(deepest, shallowest):
+    res["Depth_Score"] = 0.6
+else:
+    res["Depth_Score"] = 0.4 + 0.4 * (
+        (interval_midpoint - shallowest) / (deepest - shallowest)
+    )
+
 # Use the weights that produced the displayed results, even if sidebar controls
 # have since been changed without rerunning the ranking.
 used_qw = st.session_state.settings.get("quality_weight_value", 0.8)
 used_tw = st.session_state.settings.get("thickness_weight_value", 0.15)
 used_dw = st.session_state.settings.get("depth_weight_value", 0.05)
+
+# Rebuild weighted contributions and the overall score from the corrected
+# component scores, then refresh ranks to keep every display consistent.
+res["Quality_Weighted_Score"] = res["Quality_Score"] * used_qw
+res["Thickness_Weighted_Score"] = res["Thickness_Score"] * used_tw
+res["Depth_Weighted_Score"] = res["Depth_Score"] * used_dw
+res["Overall_Score"] = (
+    res["Quality_Weighted_Score"] +
+    res["Thickness_Weighted_Score"] +
+    res["Depth_Weighted_Score"]
+)
+res = res.sort_values("Overall_Score", ascending=False).reset_index(drop=True)
+res["Rank"] = np.arange(1, len(res) + 1)
+st.session_state.result = res
 
 st.subheader("Ranked sweet intervals")
 rank_columns = [
