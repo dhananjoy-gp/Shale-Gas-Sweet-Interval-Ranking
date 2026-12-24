@@ -33,16 +33,17 @@ st.caption("Sweet interval identification, scoring and ranking from pre-loaded w
 st.success(f"Bundled dataset loaded · {len(df):,} depth samples · {len(df.columns)} data columns")
 st.sidebar.header("Analysis settings")
 
-with st.sidebar.expander("Interval identification", expanded=True):
+with st.sidebar.expander("Interval identification", expanded=False):
     min_thickness = st.number_input("Minimum thickness (m)", 0.0, 500.0, 5.0, 0.5)
     gap_threshold = st.number_input("Gap merge threshold (m)", 0.0, 100.0, 4.0, 0.5)
     smooth_window = st.number_input("Smoothing window (samples)", 1, 101, 5, 2)
-with st.sidebar.expander("Quality cut-offs", expanded=True):
+with st.sidebar.expander("Quality cut-offs", expanded=False):
     toc_threshold = st.number_input("TOC (wt. %)", 0.01, 100.0, 5.0, 0.1)
     vro_threshold = st.number_input("Vro (%)", 0.01, 100.0, 1.0, 0.05)
     gas_threshold = st.number_input("Total gas (m³/t)", 0.01, 100.0, 2.0, 0.1)
     fi_threshold = st.number_input("Fracability index", 0.01, 1.0, 0.5, 0.01)
-with st.sidebar.expander("Overall score weights", expanded=True):
+    contrast_cap = st.number_input("Shmin contrast (psi/ft)", 0.001, 1.0, 0.05, 0.005, format="%.3f")
+with st.sidebar.expander("Overall score weights", expanded=False):
     st.caption("Must total 100%.")
     qw = st.number_input("Quality (%)", 0, 100, 80)
     tw = st.number_input("Thickness (%)", 0, 100, 15)
@@ -50,31 +51,21 @@ with st.sidebar.expander("Overall score weights", expanded=True):
     total_overall = qw + tw + dw
     st.caption(f"Total: {total_overall}% {'✓' if total_overall == 100 else '· adjust to 100%'}")
 with st.sidebar.expander("Quality component weights", expanded=False):
-    st.caption("Must total 100%.")
+    st.caption("Must total 100%. Shmin contribution is fixed at 20%.")
     tocw = st.number_input("TOC (%)", 0, 100, 20)
     vrow = st.number_input("Vro (%)", 0, 100, 20)
     gasw = st.number_input("Gas (%)", 0, 100, 20)
     fiw = st.number_input("FI (%)", 0, 100, 20)
-    shw = st.number_input("Shmin gradient (%)", 0, 100, 20)
+    shw = 20
     total_quality = tocw + vrow + gasw + fiw + shw
     st.caption(f"Total: {total_quality}% {'✓' if total_quality == 100 else '· adjust to 100%'}")
-with st.sidebar.expander("Log and laboratory weights", expanded=False):
-    st.caption("Must total 100%.")
-    logw = st.number_input("Log data (%)", 0, 100, 30)
-    labw = st.number_input("Laboratory data (%)", 0, 100, 70)
-    total_sources = logw + labw
-    st.caption(f"Total: {total_sources}% {'✓' if total_sources == 100 else '· adjust to 100%'}")
-with st.sidebar.expander("Shmin and score normalization", expanded=False):
-    adjacent = st.number_input("Adjacent comparison thickness (m)", 0.1, 100.0, 5.0, 0.5)
-    contrast_cap = st.number_input("Shmin contrast cap (psi/ft)", 0.001, 1.0, 0.05, 0.005, format="%.3f")
-    multiplier = st.number_input("Score cap multiplier", 0.1, 20.0, 2.0, 0.1)
 run = st.sidebar.button("Run ranking", type="primary", use_container_width=True)
 
 if "result" not in st.session_state:
     st.session_state.result = None
     st.session_state.settings = {}
 if run:
-    if (total_overall, total_quality, total_sources) != (100, 100, 100):
+    if (total_overall, total_quality) != (100, 100):
         st.error("Each weight group must add up to 100% before ranking.")
     else:
         try:
@@ -86,15 +77,15 @@ if run:
                 quality_weight=qw/100, thickness_weight=tw/100, depth_weight=dw/100,
                 toc_weight=tocw/100, vro_weight=vrow/100, gas_weight=gasw/100,
                 fi_weight=fiw/100, shmin_weight=shw/100,
-                shmin_col="Sh_min_cal_grad", shmin_adjacent_thickness=adjacent,
-                shmin_contrast_cap=contrast_cap, log_weight=logw/100,
-                lab_weight=labw/100, score_cap_multiplier=multiplier
+                shmin_col="Sh_min_cal_grad", shmin_adjacent_thickness=5.0,
+                shmin_contrast_cap=contrast_cap, log_weight=0.3,
+                lab_weight=0.7, score_cap_multiplier=2.0
             )
             st.session_state.result = res
             st.session_state.settings = {
                 "Overall": f"Quality {qw}%, Thickness {tw}%, Depth {dw}%",
                 "Quality": f"TOC {tocw}%, Vro {vrow}%, Gas {gasw}%, FI {fiw}%, Shmin {shw}%",
-                "Data contribution": f"Logs {logw}%, Lab {labw}%"
+                "Data contribution": "Logs 30%, Lab 70%"
             }
         except Exception as e:
             st.error(f"Ranking failed: {e}")
@@ -116,7 +107,7 @@ def add_flow_box(x, y, w, h, title, detail, facecolor):
     ax_flow.text(x + w/2, y + h*0.66, title, ha="center", va="center", fontsize=10, fontweight="bold")
     ax_flow.text(x + w/2, y + h*0.30, detail, ha="center", va="center", fontsize=8, wrap=True)
 
-add_flow_box(0.2, 2.75, 3.0, 1.05, "Quality score", f"TOC {tocw}% · Vro {vrow}% · Gas {gasw}%\nFI {fiw}% · Shmin {shw}%", "#e8f1fb")
+add_flow_box(0.2, 2.75, 3.0, 1.05, "Quality score", f"TOC {tocw}% · Vro {vrow}% · Gas {gasw}%\nFI {fiw}% · Shmin fixed 20%", "#e8f1fb")
 add_flow_box(0.2, 1.45, 3.0, 0.85, "Thickness score", "Based on interval thickness", "#fff1dc")
 add_flow_box(0.2, 0.25, 3.0, 0.85, "Depth score", "Based on interval depth", "#e8f5ed")
 add_flow_box(7.5, 1.55, 3.1, 1.45, "Overall score", "Weighted sum of the three contributions", "#f0eafa")
