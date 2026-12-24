@@ -23,3 +23,11 @@ On Windows, `Run_App_Windows.bat` can be used after Python and the requirements 
 1. Upload the contents of this folder to the GitHub repository connected to your Streamlit app.
 2. Keep `app.py`, `shale_gas_analysis_shmin_grad.py`, `DataFrame_for_Ranking.xlsx`, and `requirements.txt` in the same repository folder.
 3. Commit the changes. Streamlit Community Cloud should redeploy the app automatically.
+
+
+## Version 8.3 interface updates
+- Separated Interval Identification Criteria from Quality Scoring Parameters.
+- Moved Gap threshold under Interval Identification Criteria.
+- Moved Shmin weight and Shmin contrast for full score under Quality Scoring Parameters.
+- Added TOC, Vro, Gas, FI, and Shmin component scores to the first results table.
+- Grouped first-table columns by Identification, TOC, Vro, Gas Content, Fracability, Mechanical Properties, Quality, Ranking Scores, Weighted Contributions, and Overall Ranking.

@@ -33,16 +33,15 @@ st.caption("Sweet interval identification, scoring and ranking from pre-loaded w
 st.success(f"Bundled dataset loaded · {len(df):,} depth samples · {len(df.columns)} data columns")
 st.sidebar.header("Analysis settings")
 
-with st.sidebar.expander("Interval identification", expanded=False):
+with st.sidebar.expander("Interval Identification Criteria", expanded=False):
+    st.caption("These criteria control sample qualification and interval construction.")
+    toc_threshold = st.number_input("TOC cut-off (wt. %)", 0.01, 100.0, 5.0, 0.1)
+    vro_threshold = st.number_input("Vro cut-off (%)", 0.01, 100.0, 1.0, 0.05)
+    gas_threshold = st.number_input("Total gas cut-off (m³/t)", 0.01, 100.0, 2.0, 0.1)
+    fi_threshold = st.number_input("Fracability index cut-off", 0.01, 1.0, 0.5, 0.01)
     min_thickness = st.number_input("Minimum thickness (m)", 0.0, 500.0, 5.0, 0.5)
-    gap_threshold = st.number_input("Gap merge threshold (m)", 0.0, 100.0, 4.0, 0.5)
+    gap_threshold = st.number_input("Gap threshold (m)", 0.0, 100.0, 4.0, 0.5)
     smooth_window = st.number_input("Smoothing window (samples)", 1, 101, 5, 2)
-with st.sidebar.expander("Quality cut-offs", expanded=False):
-    toc_threshold = st.number_input("TOC (wt. %)", 0.01, 100.0, 5.0, 0.1)
-    vro_threshold = st.number_input("Vro (%)", 0.01, 100.0, 1.0, 0.05)
-    gas_threshold = st.number_input("Total gas (m³/t)", 0.01, 100.0, 2.0, 0.1)
-    fi_threshold = st.number_input("Fracability index", 0.01, 1.0, 0.5, 0.01)
-    contrast_cap = st.number_input("Shmin contrast (psi/ft)", 0.001, 1.0, 0.05, 0.005, format="%.3f")
 with st.sidebar.expander("Overall score weights", expanded=False):
     st.caption("Must total 100%.")
     qw = st.number_input("Quality (%)", 0, 100, 80)
@@ -50,8 +49,12 @@ with st.sidebar.expander("Overall score weights", expanded=False):
     dw = st.number_input("Depth (%)", 0, 100, 5)
     total_overall = qw + tw + dw
     st.caption(f"Total: {total_overall}% {'✓' if total_overall == 100 else '· adjust to 100%'}")
-with st.sidebar.expander("Quality component weights", expanded=False):
-    st.caption("All five components must total 100%.")
+with st.sidebar.expander("Quality Scoring Parameters", expanded=False):
+    st.caption("These parameters affect scoring after sweet intervals have been identified.")
+    contrast_cap = st.number_input("Shmin contrast for full score (psi/ft)", 0.001, 1.0, 0.05, 0.005, format="%.3f")
+    st.caption("Shmin does not affect interval identification.")
+    st.divider()
+    st.caption("Quality component weights. Must total 100%.")
     tocw = st.number_input("TOC (%)", 0, 100, 20)
     vrow = st.number_input("Vro (%)", 0, 100, 20)
     gasw = st.number_input("Gas (%)", 0, 100, 20)
@@ -85,6 +88,7 @@ if run:
             st.session_state.settings = {
                 "Overall": f"Quality {qw}%, Thickness {tw}%, Depth {dw}%",
                 "Quality": f"TOC {tocw}%, Vro {vrow}%, Gas {gasw}%, FI {fiw}%, Shmin {shw}%",
+                "Shmin contrast for full score (psi/ft)": contrast_cap,
                 "Data contribution": "Logs 30%, Lab 70%",
                 "quality_weight_value": qw/100,
                 "thickness_weight_value": tw/100,
@@ -174,41 +178,54 @@ res = res.sort_values("Overall_Score", ascending=False).reset_index(drop=True)
 res["Rank"] = np.arange(1, len(res) + 1)
 st.session_state.result = res
 
-st.subheader("Ranked sweet intervals")
+st.subheader("Sweet Interval Assessment")
 rank_columns = [
     "Rank", "Interval", "Top_MD", "Base_MD", "Thickness_m",
-    "TOC_log", "TOC_lab", "Vro_log", "Vro_lab", "Gas_log", "Gas_lab",
-    "FI", "Shmin_grad_sweet", "Shmin_grad_contrast",
+    "TOC_log", "TOC_lab", "TOC_Score",
+    "Vro_log", "Vro_lab", "Vro_Score",
+    "Gas_log", "Gas_lab", "Gas_Score",
+    "FI", "FI_Score",
+    "Shmin_grad_sweet", "Shmin_grad_contrast", "Shmin_Score",
     "Quality_Score", "Thickness_Score", "Depth_Score",
     "Quality_Weighted_Score", "Thickness_Weighted_Score", "Depth_Weighted_Score",
     "Overall_Score"
 ]
-rank_headers = [
-    "Rank", "Interval", "Top MD (m)", "Base MD (m)", "Thickness (m)",
-    "TOC Log (%)", "TOC Lab (%)", "Vro Log (%)", "Vro Lab (%)",
-    "Gas Log", "Gas Lab", "Fracability Index", "Shmin Gradient (psi/ft)",
-    "Shmin Contrast (psi/ft)", "Quality Score", "Thickness Score",
-    "Depth Score", f"Quality × {used_qw:g}",
-    f"Thickness × {used_tw:g}", f"Depth × {used_dw:g}", "Overall Score"
-]
-# Build the display table defensively. This also keeps the app compatible
-# with cached results or an older helper-module output schema after deployment.
-weighted_score_sources = {
-    "Quality_Weighted_Score": ("Quality_Score", used_qw),
-    "Thickness_Weighted_Score": ("Thickness_Score", used_tw),
-    "Depth_Weighted_Score": ("Depth_Score", used_dw),
+# Multi-level column headings group related measurements and their scores.
+column_groups = {
+    "Rank": ("Identification", "Rank"),
+    "Interval": ("Identification", "Interval"),
+    "Top_MD": ("Identification", "Top MD (m)"),
+    "Base_MD": ("Identification", "Base MD (m)"),
+    "Thickness_m": ("Identification", "Thickness (m)"),
+    "TOC_log": ("TOC", "Log (wt. %)"),
+    "TOC_lab": ("TOC", "Laboratory (wt. %)"),
+    "TOC_Score": ("TOC", "Score"),
+    "Vro_log": ("Vro", "Log (%)"),
+    "Vro_lab": ("Vro", "Laboratory (%)"),
+    "Vro_Score": ("Vro", "Score"),
+    "Gas_log": ("Gas Content", "Log (m³/t)"),
+    "Gas_lab": ("Gas Content", "Laboratory (m³/t)"),
+    "Gas_Score": ("Gas Content", "Score"),
+    "FI": ("Fracability", "FI"),
+    "FI_Score": ("Fracability", "Score"),
+    "Shmin_grad_sweet": ("Mechanical Properties", "Shmin Gradient (psi/ft)"),
+    "Shmin_grad_contrast": ("Mechanical Properties", "Shmin Contrast (psi/ft)"),
+    "Shmin_Score": ("Mechanical Properties", "Score"),
+    "Quality_Score": ("Quality", "Quality Score"),
+    "Thickness_Score": ("Ranking Scores", "Thickness Score"),
+    "Depth_Score": ("Ranking Scores", "Depth Score"),
+    "Quality_Weighted_Score": ("Weighted Contributions", f"Quality × {used_qw:g}"),
+    "Thickness_Weighted_Score": ("Weighted Contributions", f"Thickness × {used_tw:g}"),
+    "Depth_Weighted_Score": ("Weighted Contributions", f"Depth × {used_dw:g}"),
+    "Overall_Score": ("Overall Ranking", "Overall Score")
 }
-for weighted_col, (base_col, weight) in weighted_score_sources.items():
-    if weighted_col not in res.columns and base_col in res.columns:
-        res[weighted_col] = res[base_col] * weight
-
-# Optional presentation fields may not exist in older cached results.
-# Reindexing avoids a KeyError while retaining the requested column order.
 ranked = res.reindex(columns=rank_columns).copy()
-ranked.columns = rank_headers
-st.dataframe(ranked.style.format({c: "{:.3f}" for c in rank_headers[2:] if c not in ["Top MD (m)", "Base MD (m)", "Thickness (m)"]} | {
-    "Top MD (m)": "{:.2f}", "Base MD (m)": "{:.2f}", "Thickness (m)": "{:.2f}"
-}, na_rep="-"), use_container_width=True, hide_index=True)
+ranked.columns = pd.MultiIndex.from_tuples([column_groups[c] for c in rank_columns])
+ranked = ranked.style.format(precision=3, na_rep="-")
+st.dataframe(ranked, use_container_width=True, hide_index=True)
+# Keep the Excel export's headers readable and compatible with spreadsheet apps.
+ranked_export = res.reindex(columns=rank_columns).copy()
+ranked_export.columns = [f"{column_groups[c][0]} | {column_groups[c][1]}" for c in rank_columns]
 
 buffer = io.BytesIO()
 with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
