@@ -55,6 +55,7 @@ with st.sidebar.expander("Quality Scoring Parameters", expanded=False):
     vrow = st.number_input("Vro (%)", 0, 100, 20)
     gasw = st.number_input("Gas (%)", 0, 100, 20)
     fiw = st.number_input("FI (%)", 0, 100, 20)
+    shmin_contrast_cap = st.number_input("Shmin contrast for full score (psi/ft)", 0.001, 0.200, 0.050, 0.005, format="%.3f")
     shw = st.number_input("Shmin (%)", 0, 100, 20)
     total_quality = tocw + vrow + gasw + fiw + shw
     st.caption(f"Total: {total_quality}% {'✓' if total_quality == 100 else '· adjust to 100%'}")
@@ -69,7 +70,7 @@ if run:
     else:
         try:
             res = identify_sweet_intervals(
-                df, depth_col="MD", min_thickness=min_thickness,
+                df, depth_col="MD", min_depth=1965.0, min_thickness=min_thickness,
                 gap_threshold=gap_threshold, smooth_window=5,
                 toc_threshold=toc_threshold, vro_threshold=vro_threshold,
                 gas_threshold=gas_threshold, fi_threshold=fi_threshold,
@@ -77,7 +78,7 @@ if run:
                 toc_weight=tocw/100, vro_weight=vrow/100, gas_weight=gasw/100,
                 fi_weight=fiw/100, shmin_weight=shw/100,
                 shmin_col="Sh_min_cal_grad", shmin_adjacent_thickness=5.0,
-                shmin_contrast_cap=0.05, log_weight=0.3,
+                shmin_contrast_cap=shmin_contrast_cap, log_weight=0.3,
                 lab_weight=0.7, score_cap_multiplier=2.0
             )
             st.session_state.result = res
@@ -85,6 +86,7 @@ if run:
                 "Overall": f"Quality {qw}%, Thickness {tw}%, Depth {dw}%",
                 "Quality": f"TOC {tocw}%, Vro {vrow}%, Gas {gasw}%, FI {fiw}%, Shmin {shw}%",
                 "Data contribution": "Logs 30%, Lab 70%",
+                "Shmin contrast for full score (psi/ft)": shmin_contrast_cap,
                 "quality_weight_value": qw/100,
                 "thickness_weight_value": tw/100,
                 "depth_weight_value": dw/100

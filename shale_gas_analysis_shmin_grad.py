@@ -24,6 +24,7 @@ from matplotlib.ticker import LogLocator, MaxNLocator, FuncFormatter
 def identify_sweet_intervals(
     df,
     depth_col="MD",
+    min_depth=1965.0,
     min_thickness=5.0,
     gap_threshold=1.0,
     smooth_window=5,
@@ -52,6 +53,9 @@ def identify_sweet_intervals(
     # --------------------------------------------------------
     # 1. VALIDATE ARGUMENTS
     # --------------------------------------------------------
+
+    if min_depth < 0:
+        raise ValueError("Minimum depth must be non-negative.")
 
     if min_thickness < 0 or gap_threshold < 0:
         raise ValueError(
@@ -208,7 +212,7 @@ def identify_sweet_intervals(
     # --------------------------------------------------------
 
     qualifying = pd.Series(
-        True, index=data.index
+        data[depth_col] >= min_depth, index=data.index
     )
 
     for parameter in log_columns:
@@ -286,7 +290,7 @@ def identify_sweet_intervals(
 
     for interval in merged_intervals:
 
-        top_md = interval["Top_MD"]
+        top_md = max(interval["Top_MD"], min_depth)
         base_md = interval["Base_MD"]
         thickness = base_md - top_md
 

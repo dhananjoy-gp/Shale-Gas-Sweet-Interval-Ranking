@@ -7,7 +7,7 @@ A Streamlit application for identifying and ranking shale-gas sweet intervals. T
 - Thickness and depth scores are scaled from 0.4 to 0.8. Thicker intervals receive higher thickness scores; deeper interval midpoints receive higher depth scores. If all qualifying intervals have the same value for either parameter, that component is assigned 0.6.
 - Quality component weights include TOC, Vro, Gas, FI, and Shmin. Users can adjust all five weights, which must total 100%.
 - The overall score is the sum of the quality, thickness, and depth weighted scores.
-- Both the ranked table and full results table show the three weighted score contributions.
+- The Sweet Interval Assessment table shows the three weighted score contributions.
 
 ## Run locally
 
@@ -31,3 +31,8 @@ On Windows, `Run_App_Windows.bat` can be used after Python and the requirements 
 - Moved Shmin weight and Shmin contrast for full score under Quality Scoring Parameters.
 - Added TOC, Vro, Gas, FI, and Shmin component scores to the first results table.
 - Grouped first-table columns by Identification, TOC, Vro, Gas Content, Fracability, Mechanical Properties, Quality, Ranking Scores, Weighted Contributions, and Overall Ranking.
+
+
+## Version 8.7 updates
+- Restored the user-adjustable Shmin contrast for full score control under Quality Scoring Parameters.
+- Restricted sweet interval identification to depths of 1965 m and deeper. This is an internal analysis limit and is not displayed in the interface.
