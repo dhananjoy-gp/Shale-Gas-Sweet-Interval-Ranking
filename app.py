@@ -257,6 +257,31 @@ res = res.sort_values("Overall_Score", ascending=False).reset_index(drop=True)
 res["Rank"] = np.arange(1, len(res) + 1)
 st.session_state.result = res
 
+# Identification and ranking always run on the full candidate set. This control
+# only limits which ranked intervals are displayed in the tables and plots.
+st.sidebar.divider()
+st.sidebar.subheader("Display ranked intervals")
+display_mode = st.sidebar.selectbox(
+    "Intervals to display",
+    ["All identified intervals", "Top N intervals"],
+    index=0,
+    key="display_interval_mode"
+)
+if display_mode == "Top N intervals":
+    if "display_interval_count" in st.session_state:
+        st.session_state.display_interval_count = min(
+            max(1, int(st.session_state.display_interval_count)), len(res)
+        )
+    display_count = st.sidebar.number_input(
+        "Number of top intervals", min_value=1, max_value=max(1, len(res)),
+        value=min(5, len(res)), step=1, key="display_interval_count"
+    )
+    display_res = res.head(int(display_count)).copy()
+    st.caption(f"Showing the top {len(display_res)} of {len(res)} identified and ranked intervals. All identified intervals remain available in the Excel export.")
+else:
+    display_res = res.copy()
+    st.caption(f"Showing all {len(res)} identified and ranked intervals.")
+
 st.subheader("Sweet Interval Assessment")
 rank_columns = [
     "Rank", "Interval", "Top_MD", "Base_MD", "Thickness_m",
@@ -298,7 +323,7 @@ column_groups = {
     "Depth_Weighted_Score": ("Weighted Contributions", f"Depth × {used_dw:g}"),
     "Overall_Score": ("Overall Ranking", "Overall Score")
 }
-ranked = res.reindex(columns=rank_columns).copy()
+ranked = display_res.reindex(columns=rank_columns).copy()
 ranked.columns = pd.MultiIndex.from_tuples([column_groups[c] for c in rank_columns])
 ranked = ranked.style.format(precision=3, na_rep="-").set_table_styles([
     {"selector": "th.col26", "props": [("min-width", "150px"), ("width", "150px")]},
@@ -438,10 +463,10 @@ st.download_button("Download results as Excel", buffer, file_name="Sweet_Interva
     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", type="primary")
 
 st.subheader("Score comparison")
-score_plot = res[["Interval", "Quality_Score", "Thickness_Score", "Depth_Score"]].copy()
-score_plot["Quality contribution"] = res["Quality_Weighted_Score"]
-score_plot["Thickness contribution"] = res["Thickness_Weighted_Score"]
-score_plot["Depth contribution"] = res["Depth_Weighted_Score"]
+score_plot = display_res[["Interval", "Quality_Score", "Thickness_Score", "Depth_Score"]].copy()
+score_plot["Quality contribution"] = display_res["Quality_Weighted_Score"]
+score_plot["Thickness contribution"] = display_res["Thickness_Weighted_Score"]
+score_plot["Depth contribution"] = display_res["Depth_Weighted_Score"]
 fig_score, ax_score = plt.subplots(figsize=(10, max(3.2, 0.48 * len(score_plot))))
 left = np.zeros(len(score_plot))
 for col, label, color in [
@@ -481,18 +506,18 @@ quality_components = [
     ("FI_Score", "FI", used_quality_weights["FI"], "#9467BD"),
     ("Shmin_Score", "Shmin", used_quality_weights["Shmin"], "#D65F5F"),
 ]
-quality_plot = res[["Interval", "Quality_Score"]].copy()
+quality_plot = display_res[["Interval", "Quality_Score"]].copy()
 component_contributions = {}
 for score_col, label, weight, _ in quality_components:
-    values = pd.to_numeric(res[score_col], errors="coerce") if score_col in res else pd.Series(np.nan, index=res.index)
+    values = pd.to_numeric(display_res[score_col], errors="coerce") if score_col in display_res else pd.Series(np.nan, index=display_res.index)
     component_contributions[label] = values * weight
-component_frame = pd.DataFrame(component_contributions, index=res.index)
+component_frame = pd.DataFrame(component_contributions, index=display_res.index)
 # Match the helper's handling of unavailable component scores: renormalise
 # the available component weights for each interval.
 valid_weights = pd.DataFrame(
-    {label: pd.to_numeric(res[score_col], errors="coerce").notna().astype(float) * weight
+    {label: pd.to_numeric(display_res[score_col], errors="coerce").notna().astype(float) * weight
      for score_col, label, weight, _ in quality_components},
-    index=res.index
+    index=display_res.index
 )
 weight_totals = valid_weights.sum(axis=1).replace(0, np.nan)
 for _, label, _, _ in quality_components:
@@ -613,7 +638,7 @@ try:
         x_divisions=x_divisions,
         fills=fills,
         scatter_logs=["Vro_lab", "TOC_lab", "GmC_lab"],
-        sweet_intervals=res
+        sweet_intervals=display_res
     )
     st.pyplot(fig, use_container_width=True)
     plt.close(fig)

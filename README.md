@@ -40,3 +40,9 @@ On Windows, `Run_App_Windows.bat` can be used after Python and the requirements 
 
 ### Saved parameter sets
 The app can save the current analysis parameters in the browser's local storage. The same browser automatically restores them on the next visit. Saved settings are browser-specific and are not shared across devices or browsers.
+
+
+## Version 9.5 updates
+- Added an option to display all identified intervals or only the top N intervals.
+- The full set of intervals is always identified and ranked. The display limit only affects the on-screen ranking table, score-comparison charts, and well-log interval highlights.
+- Excel export continues to include all identified and ranked intervals, regardless of the display limit.
