@@ -4,6 +4,7 @@ import json
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 from streamlit_local_storage import LocalStorage
 from shale_gas_analysis_shmin_grad import identify_sweet_intervals, plot_logs
@@ -467,28 +468,31 @@ score_plot = display_res[["Interval", "Quality_Score", "Thickness_Score", "Depth
 score_plot["Quality contribution"] = display_res["Quality_Weighted_Score"]
 score_plot["Thickness contribution"] = display_res["Thickness_Weighted_Score"]
 score_plot["Depth contribution"] = display_res["Depth_Weighted_Score"]
-fig_score, ax_score = plt.subplots(figsize=(10, max(3.2, 0.48 * len(score_plot))))
-left = np.zeros(len(score_plot))
-for col, label, color in [
-    ("Quality contribution", f"Quality × {used_qw:g}", "#2878B5"),
-    ("Thickness contribution", f"Thickness × {used_tw:g}", "#E39A35"),
-    ("Depth contribution", f"Depth × {used_dw:g}", "#4C9A70")
-]:
-    vals = score_plot[col].fillna(0).to_numpy()
-    ax_score.barh(score_plot["Interval"], vals, left=left, label=label, color=color)
-    left += vals
-ax_score.set_xlim(0, 1)
-ax_score.set_xlabel("Weighted contribution to overall score")
-ax_score.set_ylabel("Interval")
-ax_score.set_title("Overall score composition")
-ax_score.grid(axis="x", linestyle=":", alpha=0.45)
-ax_score.set_axisbelow(True)
-ax_score.legend(loc="lower right", ncol=3, fontsize=8)
-ax_score.invert_yaxis()
-fig_score.tight_layout()
-st.pyplot(fig_score, use_container_width=True)
-plt_close = plt.close
-plt_close(fig_score)
+fig_score = go.Figure()
+score_traces = [
+    ("Quality contribution", "Quality", used_qw, "#2878B5", "Quality_Score"),
+    ("Thickness contribution", "Thickness", used_tw, "#E39A35", "Thickness_Score"),
+    ("Depth contribution", "Depth", used_dw, "#4C9A70", "Depth_Score"),
+]
+for contribution_col, label, weight, color, raw_col in score_traces:
+    contribution = pd.to_numeric(score_plot[contribution_col], errors="coerce").fillna(0)
+    raw_score = pd.to_numeric(score_plot[raw_col], errors="coerce")
+    custom = np.column_stack([raw_score.to_numpy(), contribution.to_numpy(), np.full(len(score_plot), weight)])
+    fig_score.add_trace(go.Bar(
+        x=contribution, y=score_plot["Interval"], name=f"{label} × {weight:g}",
+        orientation="h", marker_color=color, customdata=custom,
+        hovertemplate=("<b>%{y}</b><br>" + label + " score: %{customdata[0]:.4f}<br>" +
+                       "Weighted contribution: %{customdata[1]:.4f}<br>Weight: %{customdata[2]:.1%}<extra></extra>")
+    ))
+fig_score.update_layout(
+    barmode="stack", height=max(320, 48 * len(score_plot) + 100),
+    xaxis_title="Weighted contribution to overall score", yaxis_title="Interval",
+    title="Overall score composition", legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
+    margin=dict(l=55, r=25, t=85, b=55), hoverlabel=dict(namelength=-1)
+)
+fig_score.update_xaxes(range=[0, 1], gridcolor="rgba(128,128,128,0.25)")
+fig_score.update_yaxes(autorange="reversed")
+st.plotly_chart(fig_score, use_container_width=True, config={"displayModeBar": False})
 
 # Show how the Quality Score itself is composed from its five components.
 st.subheader("Quality score comparison")
@@ -507,38 +511,40 @@ quality_components = [
     ("Shmin_Score", "Shmin", used_quality_weights["Shmin"], "#D65F5F"),
 ]
 quality_plot = display_res[["Interval", "Quality_Score"]].copy()
+component_scores = {}
 component_contributions = {}
 for score_col, label, weight, _ in quality_components:
     values = pd.to_numeric(display_res[score_col], errors="coerce") if score_col in display_res else pd.Series(np.nan, index=display_res.index)
+    component_scores[label] = values
     component_contributions[label] = values * weight
 component_frame = pd.DataFrame(component_contributions, index=display_res.index)
-# Match the helper's handling of unavailable component scores: renormalise
-# the available component weights for each interval.
 valid_weights = pd.DataFrame(
-    {label: pd.to_numeric(display_res[score_col], errors="coerce").notna().astype(float) * weight
-     for score_col, label, weight, _ in quality_components},
-    index=display_res.index
+    {label: component_scores[label].notna().astype(float) * weight
+     for _, label, weight, _ in quality_components}, index=display_res.index
 )
 weight_totals = valid_weights.sum(axis=1).replace(0, np.nan)
 for _, label, _, _ in quality_components:
     component_frame[label] = component_frame[label] / weight_totals
-fig_quality, ax_quality = plt.subplots(figsize=(10, max(3.2, 0.48 * len(quality_plot))))
-left = np.zeros(len(quality_plot))
-for _, label, _, color in quality_components:
-    vals = component_frame[label].fillna(0).to_numpy()
-    ax_quality.barh(quality_plot["Interval"], vals, left=left, label=label, color=color)
-    left += vals
-ax_quality.set_xlim(0, 1)
-ax_quality.set_xlabel("Contribution to Quality Score")
-ax_quality.set_ylabel("Interval")
-ax_quality.set_title("Quality score composition")
-ax_quality.grid(axis="x", linestyle=":", alpha=0.45)
-ax_quality.set_axisbelow(True)
-ax_quality.legend(loc="lower right", ncol=5, fontsize=8)
-ax_quality.invert_yaxis()
-fig_quality.tight_layout()
-st.pyplot(fig_quality, use_container_width=True)
-plt.close(fig_quality)
+fig_quality = go.Figure()
+for _, label, weight, color in quality_components:
+    contribution = component_frame[label].fillna(0)
+    raw_score = component_scores[label]
+    custom = np.column_stack([raw_score.to_numpy(), contribution.to_numpy(), np.full(len(quality_plot), weight)])
+    fig_quality.add_trace(go.Bar(
+        x=contribution, y=quality_plot["Interval"], name=label,
+        orientation="h", marker_color=color, customdata=custom,
+        hovertemplate=("<b>%{y}</b><br>" + label + " score: %{customdata[0]:.4f}<br>" +
+                       "Contribution to Quality Score: %{customdata[1]:.4f}<br>Configured weight: %{customdata[2]:.1%}<extra></extra>")
+    ))
+fig_quality.update_layout(
+    barmode="stack", height=max(320, 48 * len(quality_plot) + 100),
+    xaxis_title="Contribution to Quality Score", yaxis_title="Interval",
+    title="Quality score composition", legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
+    margin=dict(l=55, r=25, t=85, b=55), hoverlabel=dict(namelength=-1)
+)
+fig_quality.update_xaxes(range=[0, 1], gridcolor="rgba(128,128,128,0.25)")
+fig_quality.update_yaxes(autorange="reversed")
+st.plotly_chart(fig_quality, use_container_width=True, config={"displayModeBar": False})
 
 st.subheader("Well-log view")
 logs = [
