@@ -343,11 +343,8 @@ candidate_columns = [
 ]
 used_min_thickness = st.session_state.settings.get("min_thickness_value", min_thickness)
 if isinstance(all_candidates, pd.DataFrame) and not all_candidates.empty:
-    # Ignore very thin fragments. Only retain candidates from 5 m up to
-    # (but not including) the configured official minimum thickness.
     near_misses = all_candidates.loc[
-        (all_candidates["Thickness_m"] >= 5.0) &
-        (all_candidates["Thickness_m"] < used_min_thickness)
+        all_candidates["Thickness_m"] < used_min_thickness
     ].copy()
     if not near_misses.empty:
         near_misses["Thickness_Score"] = (
@@ -378,9 +375,8 @@ if isinstance(all_candidates, pd.DataFrame) and not all_candidates.empty:
         )
         st.markdown("**Additional candidates below minimum thickness**")
         st.caption(
-            f"These intervals are at least 5 m thick and pass the TOC, Vro, Gas and FI sample-level cutoffs and the gap-merging rule, "
-            f"but are shorter than the {used_min_thickness:g} m minimum. Intervals below 5 m are not considered. "
-            f"These candidates are shown for review and are not part of the official ranking."
+            f"These intervals pass the TOC, Vro, Gas and FI sample-level cutoffs and the gap-merging rule, "
+            f"but are shorter than the {used_min_thickness:g} m minimum. They are shown for review and are not part of the official ranking."
         )
         st.dataframe(
             near_misses[candidate_columns].rename(columns={
