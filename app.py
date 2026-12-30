@@ -480,7 +480,7 @@ for contribution_col, label, weight, color, raw_col in score_traces:
     custom = np.column_stack([raw_score.to_numpy(), contribution.to_numpy(), np.full(len(score_plot), weight)])
     fig_score.add_trace(go.Bar(
         x=contribution, y=score_plot["Interval"], name=f"{label} × {weight:g}",
-        orientation="h", marker_color=color, customdata=custom,
+        orientation="h", marker_color=color, customdata=custom, legendrank=len(score_traces) - len(fig_score.data),
         hovertemplate=("<b>%{y}</b><br>" + label + " score: %{customdata[0]:.4f}<br>" +
                        "Weighted contribution: %{customdata[1]:.4f}<br>Weight: %{customdata[2]:.1%}<extra></extra>")
     ))
@@ -488,7 +488,7 @@ fig_score.update_layout(
     barmode="stack", height=max(320, 48 * len(score_plot) + 100),
     xaxis_title=dict(text="Weighted contribution to overall score", font=dict(size=16, family="Arial Black")),
     yaxis_title=dict(text="Interval", font=dict(size=16, family="Arial Black")),
-    legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, font=dict(size=14, family="Arial Black")),
+    legend=dict(orientation="h", traceorder="normal", yanchor="bottom", y=1.02, x=0, font=dict(size=14, family="Arial Black")),
     font=dict(size=14, family="Arial"),
     margin=dict(l=55, r=25, t=85, b=55), hoverlabel=dict(namelength=-1)
 )
@@ -534,7 +534,7 @@ for _, label, weight, color in quality_components:
     custom = np.column_stack([raw_score.to_numpy(), contribution.to_numpy(), np.full(len(quality_plot), weight)])
     fig_quality.add_trace(go.Bar(
         x=contribution, y=quality_plot["Interval"], name=f"{label} × {weight:g}",
-        orientation="h", marker_color=color, customdata=custom,
+        orientation="h", marker_color=color, customdata=custom, legendrank=len(quality_components) - len(fig_quality.data),
         hovertemplate=("<b>%{y}</b><br>" + label + " score: %{customdata[0]:.4f}<br>" +
                        "Contribution to Quality Score: %{customdata[1]:.4f}<br>Configured weight: %{customdata[2]:.1%}<extra></extra>")
     ))
@@ -542,7 +542,7 @@ fig_quality.update_layout(
     barmode="stack", height=max(320, 48 * len(quality_plot) + 100),
     xaxis_title=dict(text="Weighted contribution to quality score", font=dict(size=16, family="Arial Black")),
     yaxis_title=dict(text="Interval", font=dict(size=16, family="Arial Black")),
-    legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, font=dict(size=14, family="Arial Black")),
+    legend=dict(orientation="h", traceorder="normal", yanchor="bottom", y=1.02, x=0, font=dict(size=14, family="Arial Black")),
     font=dict(size=14, family="Arial"),
     margin=dict(l=55, r=25, t=85, b=55), hoverlabel=dict(namelength=-1)
 )
