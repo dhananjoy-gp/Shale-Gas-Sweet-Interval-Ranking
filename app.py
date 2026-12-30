@@ -567,20 +567,61 @@ if "custom_interval" in st.session_state:
     if interval_data.empty:
         st.warning("No data samples fall within the selected depth range.")
     else:
-        st.caption(f"{len(interval_data):,} depth samples within the selected interval.")
-        st.markdown("**Interval data table**")
-        st.dataframe(interval_data, width="stretch", hide_index=True)
-        st.markdown("**Interval well-log figure**")
+        # Summarise the selected depth range as one interval-level record.
+        shmin_mean = pd.to_numeric(interval_data["Sh_min_cal_grad"], errors="coerce").mean()
+        over_data = df.loc[
+            (pd.to_numeric(df["MD"], errors="coerce") >= custom_top - 5.0) &
+            (pd.to_numeric(df["MD"], errors="coerce") < custom_top)
+        ]
+        under_data = df.loc[
+            (pd.to_numeric(df["MD"], errors="coerce") > custom_base) &
+            (pd.to_numeric(df["MD"], errors="coerce") <= custom_base + 5.0)
+        ]
+        over_mean = pd.to_numeric(over_data["Sh_min_cal_grad"], errors="coerce").mean()
+        under_mean = pd.to_numeric(under_data["Sh_min_cal_grad"], errors="coerce").mean()
+        contrast = ((over_mean - shmin_mean) + (under_mean - shmin_mean)) / 2 if pd.notna(over_mean) and pd.notna(under_mean) and pd.notna(shmin_mean) else np.nan
+
+        custom_row = {
+            "Rank": "-", "Interval": "Custom interval",
+            "Top_MD": custom_top, "Base_MD": custom_base,
+            "Thickness_m": custom_base - custom_top,
+            "TOC_log": pd.to_numeric(interval_data["TOC"], errors="coerce").mean(),
+            "TOC_lab": pd.to_numeric(interval_data["TOC_lab"], errors="coerce").mean(),
+            "TOC_Score": np.nan,
+            "Vro_log": pd.to_numeric(interval_data["Vro"], errors="coerce").mean(),
+            "Vro_lab": pd.to_numeric(interval_data["Vro_lab"], errors="coerce").mean(),
+            "Vro_Score": np.nan,
+            "Gas_log": pd.to_numeric(interval_data["GmC_Total_mod_Archie_cal"], errors="coerce").mean(),
+            "Gas_lab": pd.to_numeric(interval_data["GmC_lab"], errors="coerce").mean(),
+            "Gas_Score": np.nan,
+            "FI": pd.to_numeric(interval_data["FI"], errors="coerce").mean(),
+            "FI_Score": np.nan,
+            "Shmin_grad_sweet": shmin_mean,
+            "Shmin_grad_contrast": contrast,
+            "Shmin_Score": np.nan,
+            "Quality_Score": np.nan, "Thickness_Score": np.nan,
+            "Depth_Score": np.nan, "Quality_Weighted_Score": np.nan,
+            "Thickness_Weighted_Score": np.nan, "Depth_Weighted_Score": np.nan,
+            "Overall_Score": np.nan
+        }
+        custom_summary = pd.DataFrame([custom_row]).reindex(columns=rank_columns)
+        custom_summary.columns = pd.MultiIndex.from_tuples([column_groups[c] for c in rank_columns])
+        st.markdown("**Custom interval summary**")
+        st.dataframe(custom_summary.style.format(precision=3, na_rep="-"), width="stretch", hide_index=True)
+
+        st.markdown("**Well-log view with selected interval highlighted**")
         try:
+            custom_highlight = pd.DataFrame([{
+                "Interval": "Custom interval", "Top_MD": custom_top, "Base_MD": custom_base
+            }])
             custom_fig = plot_logs(
-                interval_data, logs, ymin=custom_top, ymax=custom_base,
+                df, logs, ymax=2421,
                 color_map=color_map, x_limits=x_limits, x_labels=x_labels,
                 x_scales=x_scales, x_divisions=x_divisions, fills=fills,
                 scatter_logs=["Vro_lab", "TOC_lab", "GmC_lab"],
-                sweet_intervals=pd.DataFrame([{"Interval": "Selected interval", "Top_MD": custom_top, "Base_MD": custom_base}])
+                sweet_intervals=custom_highlight
             )
             st.pyplot(custom_fig, use_container_width=True)
             plt.close(custom_fig)
         except Exception as e:
             st.warning(f"Custom interval plot generation issue: {e}")
-
