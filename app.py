@@ -94,6 +94,12 @@ with st.sidebar.expander("Quality Scoring Parameters", expanded=False):
     shw = st.number_input("Shmin (%)", 0, 100, parameter_default("shw", 20, 0, 100, True), key="param_shw")
     total_quality = tocw + vrow + gasw + fiw + shw
     st.caption(f"Total: {total_quality}% {'✓' if total_quality == 100 else '· adjust to 100%'}")
+    score_cap_multiplier = st.number_input(
+        "Score cap multiplier", 0.1, 5.0,
+        parameter_default("score_cap_multiplier", 2.0, 0.1, 5.0),
+        0.1, format="%.1f", key="param_score_cap_multiplier",
+        help="TOC, Vro, GC and FI component scores reach 1.0 at this multiple of their respective cut-offs."
+    )
     shmin_contrast_cap = st.number_input(
         "Shmin contrast for full score (psi/ft)", 0.001, 0.200,
         parameter_default("shmin_contrast_cap", 0.050, 0.001, 0.200),
@@ -110,6 +116,7 @@ current_parameters = {
     "qw": qw, "tw": tw, "dw": dw,
     "tocw": tocw, "vrow": vrow, "gasw": gasw, "fiw": fiw, "shw": shw,
     "shmin_contrast_cap": shmin_contrast_cap,
+    "score_cap_multiplier": score_cap_multiplier,
 }
 if st.sidebar.button("Save parameter set", use_container_width=True):
     if local_storage is None:
@@ -138,7 +145,7 @@ if run:
                 fi_weight=fiw/100, shmin_weight=shw/100,
                 shmin_col="Sh_min_cal_grad", shmin_adjacent_thickness=5.0,
                 shmin_contrast_cap=shmin_contrast_cap, log_weight=0.3,
-                lab_weight=0.7, score_cap_multiplier=2.0
+                lab_weight=0.7, score_cap_multiplier=score_cap_multiplier
             )
             # Official ranking applies the selected minimum thickness.
             res = identify_sweet_intervals(
@@ -153,7 +160,7 @@ if run:
             st.session_state.result = res
             st.session_state.settings = {
                 "Overall": f"Quality {qw}%, Thickness {tw}%, Depth {dw}%",
-                "Quality": f"TOC {tocw}%, Vro {vrow}%, Gas {gasw}%, FI {fiw}%, Shmin {shw}%",
+                "Quality": f"TOC {tocw}%, Vro {vrow}%, GC {gasw}%, FI {fiw}%, Shmin {shw}%",
                 "Data contribution": "Logs 30%, Lab 70%",
                 "Shmin contrast for full score (psi/ft)": shmin_contrast_cap,
                 "quality_weight_value": qw/100,
@@ -170,7 +177,7 @@ if run:
                 "fi_threshold_value": fi_threshold,
                 "log_weight_value": 0.3,
                 "lab_weight_value": 0.7,
-                "score_cap_multiplier_value": 2.0,
+                "score_cap_multiplier_value": score_cap_multiplier,
                 "min_thickness_value": min_thickness,
                 "gap_threshold_value": gap_threshold
             }
@@ -194,7 +201,7 @@ def add_flow_box(x, y, w, h, title, detail, facecolor):
     ax_flow.text(x + w/2, y + h*0.66, title, ha="center", va="center", fontsize=10, fontweight="bold")
     ax_flow.text(x + w/2, y + h*0.30, detail, ha="center", va="center", fontsize=8, wrap=True)
 
-add_flow_box(0.2, 2.75, 3.0, 1.05, "Quality score", f"TOC {tocw}% · Vro {vrow}% · Gas {gasw}%\nFI {fiw}% · Shmin {shw}%", "#e8f1fb")
+add_flow_box(0.2, 2.75, 3.0, 1.05, "Quality score", f"TOC {tocw}% · Vro {vrow}% · GC {gasw}%\nFI {fiw}% · Shmin {shw}%", "#e8f1fb")
 add_flow_box(0.2, 1.45, 3.0, 0.85, "Thickness score", "Based on interval thickness", "#fff1dc")
 add_flow_box(0.2, 0.25, 3.0, 0.85, "Depth score", "Based on interval depth", "#e8f5ed")
 add_flow_box(7.5, 1.55, 3.1, 1.45, "Overall score", "Weighted sum of the three contributions", "#f0eafa")
@@ -501,14 +508,14 @@ st.subheader("Quality Score")
 used_quality_weights = {
     "TOC": st.session_state.settings.get("toc_weight_value", tocw / 100),
     "Vro": st.session_state.settings.get("vro_weight_value", vrow / 100),
-    "Gas": st.session_state.settings.get("gas_weight_value", gasw / 100),
+    "GC": st.session_state.settings.get("gas_weight_value", gasw / 100),
     "FI": st.session_state.settings.get("fi_weight_value", fiw / 100),
     "Shmin": st.session_state.settings.get("shmin_weight_value", shw / 100),
 }
 quality_components = [
     ("TOC_Score", "TOC", used_quality_weights["TOC"], "#2878B5"),
     ("Vro_Score", "Vro", used_quality_weights["Vro"], "#E39A35"),
-    ("Gas_Score", "Gas", used_quality_weights["Gas"], "#4C9A70"),
+    ("Gas_Score", "GC", used_quality_weights["GC"], "#4C9A70"),
     ("FI_Score", "FI", used_quality_weights["FI"], "#9467BD"),
     ("Shmin_Score", "Shmin", used_quality_weights["Shmin"], "#D65F5F"),
 ]
