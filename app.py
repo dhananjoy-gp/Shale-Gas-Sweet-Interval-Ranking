@@ -463,7 +463,7 @@ buffer.seek(0)
 st.download_button("Download results as Excel", buffer, file_name="Sweet_Interval_Ranking.xlsx",
     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", type="primary")
 
-st.subheader("Score comparison")
+st.subheader("Overall Score")
 score_plot = display_res[["Interval", "Quality_Score", "Thickness_Score", "Depth_Score"]].copy()
 score_plot["Quality contribution"] = display_res["Quality_Weighted_Score"]
 score_plot["Thickness contribution"] = display_res["Thickness_Weighted_Score"]
@@ -486,16 +486,18 @@ for contribution_col, label, weight, color, raw_col in score_traces:
     ))
 fig_score.update_layout(
     barmode="stack", height=max(320, 48 * len(score_plot) + 100),
-    xaxis_title="Weighted contribution to overall score", yaxis_title="Interval",
-    title="Overall score composition", legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
+    xaxis_title=dict(text="Weighted contribution to overall score", font=dict(size=16, family="Arial Black")),
+    yaxis_title=dict(text="Interval", font=dict(size=16, family="Arial Black")),
+    legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, font=dict(size=14, family="Arial Black")),
+    font=dict(size=14, family="Arial"),
     margin=dict(l=55, r=25, t=85, b=55), hoverlabel=dict(namelength=-1)
 )
-fig_score.update_xaxes(range=[0, 1], gridcolor="rgba(128,128,128,0.25)")
-fig_score.update_yaxes(autorange="reversed")
+fig_score.update_xaxes(range=[0, 1], gridcolor="rgba(128,128,128,0.25)", tickfont=dict(size=14, family="Arial Black"))
+fig_score.update_yaxes(autorange="reversed", tickfont=dict(size=14, family="Arial Black"))
 st.plotly_chart(fig_score, use_container_width=True, config={"displayModeBar": False})
 
 # Show how the Quality Score itself is composed from its five components.
-st.subheader("Quality score comparison")
+st.subheader("Quality Score")
 used_quality_weights = {
     "TOC": st.session_state.settings.get("toc_weight_value", tocw / 100),
     "Vro": st.session_state.settings.get("vro_weight_value", vrow / 100),
@@ -531,19 +533,21 @@ for _, label, weight, color in quality_components:
     raw_score = component_scores[label]
     custom = np.column_stack([raw_score.to_numpy(), contribution.to_numpy(), np.full(len(quality_plot), weight)])
     fig_quality.add_trace(go.Bar(
-        x=contribution, y=quality_plot["Interval"], name=label,
+        x=contribution, y=quality_plot["Interval"], name=f"{label} × {weight:g}",
         orientation="h", marker_color=color, customdata=custom,
         hovertemplate=("<b>%{y}</b><br>" + label + " score: %{customdata[0]:.4f}<br>" +
                        "Contribution to Quality Score: %{customdata[1]:.4f}<br>Configured weight: %{customdata[2]:.1%}<extra></extra>")
     ))
 fig_quality.update_layout(
     barmode="stack", height=max(320, 48 * len(quality_plot) + 100),
-    xaxis_title="Contribution to Quality Score", yaxis_title="Interval",
-    title="Quality score composition", legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
+    xaxis_title=dict(text="Weighted contribution to quality score", font=dict(size=16, family="Arial Black")),
+    yaxis_title=dict(text="Interval", font=dict(size=16, family="Arial Black")),
+    legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, font=dict(size=14, family="Arial Black")),
+    font=dict(size=14, family="Arial"),
     margin=dict(l=55, r=25, t=85, b=55), hoverlabel=dict(namelength=-1)
 )
-fig_quality.update_xaxes(range=[0, 1], gridcolor="rgba(128,128,128,0.25)")
-fig_quality.update_yaxes(autorange="reversed")
+fig_quality.update_xaxes(range=[0, 1], gridcolor="rgba(128,128,128,0.25)", tickfont=dict(size=14, family="Arial Black"))
+fig_quality.update_yaxes(autorange="reversed", tickfont=dict(size=14, family="Arial Black"))
 st.plotly_chart(fig_quality, use_container_width=True, config={"displayModeBar": False})
 
 st.subheader("Well-log view")
