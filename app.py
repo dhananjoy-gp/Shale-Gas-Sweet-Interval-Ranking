@@ -38,8 +38,17 @@ st.sidebar.header("Analysis settings")
 
 # Saved settings live in this browser's local storage, not on the Streamlit server.
 # They are restored automatically when the same browser opens the app again.
-local_storage = LocalStorage()
-saved_parameters_raw = local_storage.getItem("sweet_interval_ranking_parameters")
+# Use a fresh component namespace to avoid stale/corrupt state left by the earlier
+# component instance. The browser storage item itself is versioned as well.
+try:
+    local_storage = LocalStorage(key="sweet_interval_parameters_v2")
+    stored_items = local_storage.getAll()
+    if not isinstance(stored_items, dict):
+        stored_items = {}
+    saved_parameters_raw = stored_items.get("sweet_interval_ranking_parameters_v2")
+except Exception:
+    local_storage = None
+    saved_parameters_raw = None
 try:
     if isinstance(saved_parameters_raw, str):
         saved_parameters = json.loads(saved_parameters_raw)
@@ -102,8 +111,11 @@ current_parameters = {
     "shmin_contrast_cap": shmin_contrast_cap,
 }
 if st.sidebar.button("Save parameter set", use_container_width=True):
-    local_storage.setItem("sweet_interval_ranking_parameters", json.dumps(current_parameters))
-    st.sidebar.success("Saved in this browser. These settings will be restored next time.")
+    if local_storage is None:
+        st.sidebar.error("Browser storage could not be initialized. Refresh the page and try again.")
+    else:
+        local_storage.setItem("sweet_interval_ranking_parameters_v2", current_parameters, key="save_sweet_interval_parameters_v2")
+        st.sidebar.success("Saved in this browser. These settings will be restored next time.")
 
 run = st.sidebar.button("Run ranking", type="primary", use_container_width=True)
 
