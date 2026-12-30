@@ -152,7 +152,16 @@ if run:
                 "vro_weight_value": vrow/100,
                 "gas_weight_value": gasw/100,
                 "fi_weight_value": fiw/100,
-                "shmin_weight_value": shw/100
+                "shmin_weight_value": shw/100,
+                "toc_threshold_value": toc_threshold,
+                "vro_threshold_value": vro_threshold,
+                "gas_threshold_value": gas_threshold,
+                "fi_threshold_value": fi_threshold,
+                "log_weight_value": 0.3,
+                "lab_weight_value": 0.7,
+                "score_cap_multiplier_value": 2.0,
+                "min_thickness_value": min_thickness,
+                "gap_threshold_value": gap_threshold
             }
         except Exception as e:
             st.error(f"Ranking failed: {e}")
@@ -581,28 +590,76 @@ if "custom_interval" in st.session_state:
         under_mean = pd.to_numeric(under_data["Sh_min_cal_grad"], errors="coerce").mean()
         contrast = ((over_mean - shmin_mean) + (under_mean - shmin_mean)) / 2 if pd.notna(over_mean) and pd.notna(under_mean) and pd.notna(shmin_mean) else np.nan
 
+        # Score the selected interval using the exact parameters that produced
+        # the current identification and ranking, rather than live sidebar edits.
+        settings = st.session_state.settings
+        log_w = settings.get("log_weight_value", 0.3)
+        lab_w = settings.get("lab_weight_value", 0.7)
+        score_cap = settings.get("score_cap_multiplier_value", 2.0)
+        thresholds = {
+            "TOC": settings.get("toc_threshold_value", toc_threshold),
+            "Vro": settings.get("vro_threshold_value", vro_threshold),
+            "Gas": settings.get("gas_threshold_value", gas_threshold),
+            "FI": settings.get("fi_threshold_value", fi_threshold),
+        }
+        quality_weights = {
+            "TOC": settings.get("toc_weight_value", 0.2),
+            "Vro": settings.get("vro_weight_value", 0.2),
+            "Gas": settings.get("gas_weight_value", 0.2),
+            "FI": settings.get("fi_weight_value", 0.2),
+            "Shmin": settings.get("shmin_weight_value", 0.2),
+        }
+        custom_values = {
+            "TOC": (pd.to_numeric(interval_data["TOC"], errors="coerce").mean(), pd.to_numeric(interval_data["TOC_lab"], errors="coerce").mean()),
+            "Vro": (pd.to_numeric(interval_data["Vro"], errors="coerce").mean(), pd.to_numeric(interval_data["Vro_lab"], errors="coerce").mean()),
+            "Gas": (pd.to_numeric(interval_data["GmC_Total_mod_Archie_cal"], errors="coerce").mean(), pd.to_numeric(interval_data["GmC_lab"], errors="coerce").mean()),
+            "FI": (pd.to_numeric(interval_data["FI"], errors="coerce").mean(), np.nan),
+        }
+        component_scores = {}
+        for parameter, (log_value, lab_value) in custom_values.items():
+            available = [(v, w) for v, w in ((log_value, log_w), (lab_value, lab_w)) if pd.notna(v) and w > 0]
+            combined = sum(v * w for v, w in available) / sum(w for _, w in available) if available else np.nan
+            component_scores[parameter] = np.clip(combined / (score_cap * thresholds[parameter]), 0, 1) if pd.notna(combined) else np.nan
+        shmin_cap = settings.get("Shmin contrast for full score (psi/ft)", shmin_contrast_cap)
+        component_scores["Shmin"] = np.clip(contrast / shmin_cap, 0, 1) if pd.notna(contrast) else np.nan
+        available_quality = {k: v for k, v in component_scores.items() if pd.notna(v) and quality_weights[k] > 0}
+        available_weight_sum = sum(quality_weights[k] for k in available_quality)
+        custom_quality_score = (sum(component_scores[k] * quality_weights[k] for k in available_quality) / available_weight_sum) if available_weight_sum else np.nan
+
+        custom_thickness = custom_base - custom_top
+        identified_min_thickness = float(res["Thickness_m"].min())
+        identified_max_thickness = float(res["Thickness_m"].max())
+        custom_thickness_score = 0.6 if np.isclose(identified_min_thickness, identified_max_thickness) else 0.4 + 0.4 * (custom_thickness - identified_min_thickness) / (identified_max_thickness - identified_min_thickness)
+        custom_midpoint = (custom_top + custom_base) / 2
+        identified_midpoints = (res["Top_MD"] + res["Base_MD"]) / 2
+        shallowest_midpoint, deepest_midpoint = float(identified_midpoints.min()), float(identified_midpoints.max())
+        custom_depth_score = 0.6 if np.isclose(shallowest_midpoint, deepest_midpoint) else 0.4 + 0.4 * (custom_midpoint - shallowest_midpoint) / (deepest_midpoint - shallowest_midpoint)
+        custom_qw = settings.get("quality_weight_value", 0.8)
+        custom_tw = settings.get("thickness_weight_value", 0.15)
+        custom_dw = settings.get("depth_weight_value", 0.05)
+        custom_quality_weighted = custom_quality_score * custom_qw if pd.notna(custom_quality_score) else np.nan
+        custom_thickness_weighted = custom_thickness_score * custom_tw
+        custom_depth_weighted = custom_depth_score * custom_dw
+        custom_overall_score = custom_quality_weighted + custom_thickness_weighted + custom_depth_weighted if pd.notna(custom_quality_weighted) else np.nan
+
         custom_row = {
-            "Rank": "-", "Interval": "Custom interval",
+            "Rank": "Not ranked", "Interval": "Custom interval",
             "Top_MD": custom_top, "Base_MD": custom_base,
-            "Thickness_m": custom_base - custom_top,
-            "TOC_log": pd.to_numeric(interval_data["TOC"], errors="coerce").mean(),
-            "TOC_lab": pd.to_numeric(interval_data["TOC_lab"], errors="coerce").mean(),
-            "TOC_Score": np.nan,
-            "Vro_log": pd.to_numeric(interval_data["Vro"], errors="coerce").mean(),
-            "Vro_lab": pd.to_numeric(interval_data["Vro_lab"], errors="coerce").mean(),
-            "Vro_Score": np.nan,
-            "Gas_log": pd.to_numeric(interval_data["GmC_Total_mod_Archie_cal"], errors="coerce").mean(),
-            "Gas_lab": pd.to_numeric(interval_data["GmC_lab"], errors="coerce").mean(),
-            "Gas_Score": np.nan,
-            "FI": pd.to_numeric(interval_data["FI"], errors="coerce").mean(),
-            "FI_Score": np.nan,
+            "Thickness_m": custom_thickness,
+            "TOC_log": custom_values["TOC"][0], "TOC_lab": custom_values["TOC"][1],
+            "TOC_Score": component_scores["TOC"],
+            "Vro_log": custom_values["Vro"][0], "Vro_lab": custom_values["Vro"][1],
+            "Vro_Score": component_scores["Vro"],
+            "Gas_log": custom_values["Gas"][0], "Gas_lab": custom_values["Gas"][1],
+            "Gas_Score": component_scores["Gas"],
+            "FI": custom_values["FI"][0], "FI_Score": component_scores["FI"],
             "Shmin_grad_sweet": shmin_mean,
             "Shmin_grad_contrast": contrast,
-            "Shmin_Score": np.nan,
-            "Quality_Score": np.nan, "Thickness_Score": np.nan,
-            "Depth_Score": np.nan, "Quality_Weighted_Score": np.nan,
-            "Thickness_Weighted_Score": np.nan, "Depth_Weighted_Score": np.nan,
-            "Overall_Score": np.nan
+            "Shmin_Score": component_scores["Shmin"],
+            "Quality_Score": custom_quality_score, "Thickness_Score": custom_thickness_score,
+            "Depth_Score": custom_depth_score, "Quality_Weighted_Score": custom_quality_weighted,
+            "Thickness_Weighted_Score": custom_thickness_weighted, "Depth_Weighted_Score": custom_depth_weighted,
+            "Overall_Score": custom_overall_score
         }
         custom_summary = pd.DataFrame([custom_row]).reindex(columns=rank_columns)
         custom_summary.columns = pd.MultiIndex.from_tuples([column_groups[c] for c in rank_columns])
