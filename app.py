@@ -127,8 +127,8 @@ if run:
         st.error("Each weight group must add up to 100% before ranking.")
     else:
         try:
-            res = identify_sweet_intervals(
-                df, depth_col="MD", min_depth=1965.0, min_thickness=min_thickness,
+            analysis_parameters = dict(
+                depth_col="MD", min_depth=1965.0,
                 gap_threshold=gap_threshold, smooth_window=5,
                 toc_threshold=toc_threshold, vro_threshold=vro_threshold,
                 gas_threshold=gas_threshold, fi_threshold=fi_threshold,
@@ -139,6 +139,16 @@ if run:
                 shmin_contrast_cap=shmin_contrast_cap, log_weight=0.3,
                 lab_weight=0.7, score_cap_multiplier=2.0
             )
+            # Official ranking applies the selected minimum thickness.
+            res = identify_sweet_intervals(
+                df, min_thickness=min_thickness, **analysis_parameters
+            )
+            # A second pass retains otherwise-qualified intervals rejected only
+            # by thickness, so potentially important near-miss candidates remain visible.
+            all_parameter_qualified = identify_sweet_intervals(
+                df, min_thickness=0.0, **analysis_parameters
+            )
+            st.session_state.subthreshold_candidates = all_parameter_qualified
             st.session_state.result = res
             st.session_state.settings = {
                 "Overall": f"Quality {qw}%, Thickness {tw}%, Depth {dw}%",
@@ -294,6 +304,67 @@ ranked = ranked.style.format(precision=3, na_rep="-").set_table_styles([
     {"selector": "th.col26", "props": [("min-width", "150px"), ("width", "150px")]},
 ])
 st.dataframe(ranked, width="stretch", hide_index=True)
+
+# Show intervals that passed all four sample-level parameter cutoffs and gap
+# merging, but were excluded solely because their merged thickness is below
+# the selected minimum. These remain separate from the official ranking.
+all_candidates = st.session_state.get("subthreshold_candidates")
+near_misses = pd.DataFrame()
+candidate_columns = [
+    "Candidate", "Top_MD", "Base_MD", "Thickness_m", "Thickness_Shortfall_m",
+    "Quality_Score", "Thickness_Score", "Depth_Score",
+    "Quality_Weighted_Score", "Thickness_Weighted_Score", "Depth_Weighted_Score",
+    "Provisional_Overall_Score", "Exclusion reason"
+]
+used_min_thickness = st.session_state.settings.get("min_thickness_value", min_thickness)
+if isinstance(all_candidates, pd.DataFrame) and not all_candidates.empty:
+    near_misses = all_candidates.loc[
+        all_candidates["Thickness_m"] < used_min_thickness
+    ].copy()
+    if not near_misses.empty:
+        near_misses["Thickness_Score"] = (
+            0.4 + 0.4 *
+            (near_misses["Thickness_m"] - min_thickness_value) /
+            (max_thickness_value - min_thickness_value)
+        ) if not np.isclose(max_thickness_value, min_thickness_value) else 0.6
+        candidate_midpoints = (near_misses["Top_MD"] + near_misses["Base_MD"]) / 2
+        near_misses["Depth_Score"] = (
+            0.4 + 0.4 * (candidate_midpoints - shallowest) / (deepest - shallowest)
+        ) if not np.isclose(deepest, shallowest) else 0.6
+        near_misses["Quality_Weighted_Score"] = near_misses["Quality_Score"] * used_qw
+        near_misses["Thickness_Weighted_Score"] = near_misses["Thickness_Score"] * used_tw
+        near_misses["Depth_Weighted_Score"] = near_misses["Depth_Score"] * used_dw
+        near_misses["Provisional_Overall_Score"] = (
+            near_misses["Quality_Weighted_Score"] +
+            near_misses["Thickness_Weighted_Score"] +
+            near_misses["Depth_Weighted_Score"]
+        )
+        near_misses["Thickness_Shortfall_m"] = used_min_thickness - near_misses["Thickness_m"]
+        near_misses = near_misses.sort_values(
+            "Provisional_Overall_Score", ascending=False
+        ).reset_index(drop=True)
+        near_misses.insert(0, "Candidate", [f"C-{i:02d}" for i in range(1, len(near_misses) + 1)])
+        near_misses["Exclusion reason"] = (
+            "Below minimum thickness by " +
+            near_misses["Thickness_Shortfall_m"].map(lambda x: f"{x:.3f} m")
+        )
+        st.markdown("**Additional candidates below minimum thickness**")
+        st.caption(
+            f"These intervals pass the TOC, Vro, Gas and FI sample-level cutoffs and the gap-merging rule, "
+            f"but are shorter than the {used_min_thickness:g} m minimum. They are shown for review and are not part of the official ranking."
+        )
+        st.dataframe(
+            near_misses[candidate_columns].rename(columns={
+                "Top_MD": "Top MD (m)", "Base_MD": "Base MD (m)",
+                "Thickness_m": "Thickness (m)", "Thickness_Shortfall_m": "Shortfall (m)",
+                "Quality_Score": "Quality Score", "Thickness_Score": "Thickness Score",
+                "Depth_Score": "Depth Score", "Quality_Weighted_Score": "Quality contribution",
+                "Thickness_Weighted_Score": "Thickness contribution", "Depth_Weighted_Score": "Depth contribution",
+                "Provisional_Overall_Score": "Provisional Overall Score"
+            }).style.format(precision=3, na_rep="-"),
+            width="stretch", hide_index=True
+        )
+
 # Export with a true two-row grouped header. Group names occupy a merged row above subheaders.
 ranked_export = res.reindex(columns=rank_columns).copy()
 buffer = io.BytesIO()
@@ -352,6 +423,16 @@ with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
     ws.auto_filter.ref = f"A2:{ws.cell(row=2, column=len(rank_columns)).column_letter}{ws.max_row}"
     pd.DataFrame([{"Setting": k, "Value": v} for k, v in st.session_state.settings.items()]).to_excel(
         writer, index=False, sheet_name="Scoring Weights")
+    if not near_misses.empty:
+        candidate_export = near_misses[candidate_columns].rename(columns={
+            "Top_MD": "Top MD (m)", "Base_MD": "Base MD (m)",
+            "Thickness_m": "Thickness (m)", "Thickness_Shortfall_m": "Shortfall (m)",
+            "Quality_Score": "Quality Score", "Thickness_Score": "Thickness Score",
+            "Depth_Score": "Depth Score", "Quality_Weighted_Score": "Quality contribution",
+            "Thickness_Weighted_Score": "Thickness contribution", "Depth_Weighted_Score": "Depth contribution",
+            "Provisional_Overall_Score": "Provisional Overall Score"
+        })
+        candidate_export.to_excel(writer, index=False, sheet_name="Below-thickness Candidates")
 buffer.seek(0)
 st.download_button("Download results as Excel", buffer, file_name="Sweet_Interval_Ranking.xlsx",
     mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", type="primary")
