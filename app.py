@@ -474,13 +474,13 @@ score_traces = [
     ("Thickness contribution", "Thickness", used_tw, "#E39A35", "Thickness_Score"),
     ("Depth contribution", "Depth", used_dw, "#4C9A70", "Depth_Score"),
 ]
-for contribution_col, label, weight, color, raw_col in score_traces:
+for trace_order, (contribution_col, label, weight, color, raw_col) in enumerate(score_traces):
     contribution = pd.to_numeric(score_plot[contribution_col], errors="coerce").fillna(0)
     raw_score = pd.to_numeric(score_plot[raw_col], errors="coerce")
     custom = np.column_stack([raw_score.to_numpy(), contribution.to_numpy(), np.full(len(score_plot), weight)])
     fig_score.add_trace(go.Bar(
         x=contribution, y=score_plot["Interval"], name=f"{label} × {weight:g}",
-        orientation="h", marker_color=color, customdata=custom, legendrank=len(score_traces) - len(fig_score.data),
+        orientation="h", marker_color=color, customdata=custom, legendrank=trace_order,
         hovertemplate=("<b>%{y}</b><br>" + label + " score: %{customdata[0]:.4f}<br>" +
                        "Weighted contribution: %{customdata[1]:.4f}<br>Weight: %{customdata[2]:.1%}<extra></extra>")
     ))
@@ -528,13 +528,13 @@ weight_totals = valid_weights.sum(axis=1).replace(0, np.nan)
 for _, label, _, _ in quality_components:
     component_frame[label] = component_frame[label] / weight_totals
 fig_quality = go.Figure()
-for _, label, weight, color in quality_components:
+for trace_order, (_, label, weight, color) in enumerate(quality_components):
     contribution = component_frame[label].fillna(0)
     raw_score = component_scores[label]
     custom = np.column_stack([raw_score.to_numpy(), contribution.to_numpy(), np.full(len(quality_plot), weight)])
     fig_quality.add_trace(go.Bar(
         x=contribution, y=quality_plot["Interval"], name=f"{label} × {weight:g}",
-        orientation="h", marker_color=color, customdata=custom, legendrank=len(quality_components) - len(fig_quality.data),
+        orientation="h", marker_color=color, customdata=custom, legendrank=trace_order,
         hovertemplate=("<b>%{y}</b><br>" + label + " score: %{customdata[0]:.4f}<br>" +
                        "Contribution to Quality Score: %{customdata[1]:.4f}<br>Configured weight: %{customdata[2]:.1%}<extra></extra>")
     ))
