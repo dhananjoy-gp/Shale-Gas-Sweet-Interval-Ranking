@@ -1,9 +1,11 @@
 from pathlib import Path
 import io
+import json
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import streamlit as st
+from streamlit_local_storage import LocalStorage
 from shale_gas_analysis_shmin_grad import identify_sweet_intervals, plot_logs
 
 ROOT = Path(__file__).resolve().parent
@@ -34,31 +36,77 @@ st.title("Shale Gas Sweet Interval Ranking")
 st.caption("Sweet interval identification, scoring and ranking from pre-loaded well-log and laboratory data.")
 st.sidebar.header("Analysis settings")
 
+# Saved settings live in this browser's local storage, not on the Streamlit server.
+# They are restored automatically when the same browser opens the app again.
+local_storage = LocalStorage()
+saved_parameters_raw = local_storage.getItem(
+    "sweet_interval_ranking_parameters", key="load_sweet_interval_ranking_parameters"
+)
+try:
+    if isinstance(saved_parameters_raw, str):
+        saved_parameters = json.loads(saved_parameters_raw)
+    elif isinstance(saved_parameters_raw, dict):
+        saved_parameters = saved_parameters_raw
+    else:
+        saved_parameters = {}
+    if not isinstance(saved_parameters, dict):
+        saved_parameters = {}
+except (TypeError, ValueError, json.JSONDecodeError):
+    saved_parameters = {}
+
+def parameter_default(name, default, minimum, maximum, integer=False):
+    try:
+        value = saved_parameters.get(name, default)
+        value = int(value) if integer else float(value)
+        return max(minimum, min(maximum, value))
+    except (TypeError, ValueError):
+        return default
+
 with st.sidebar.expander("Interval Identification Criteria", expanded=False):
     st.caption("These criteria control sample qualification and interval construction.")
-    toc_threshold = st.number_input("TOC cut-off (wt. %)", 0.01, 100.0, 5.0, 0.1)
-    vro_threshold = st.number_input("Vro cut-off (%)", 0.01, 100.0, 1.0, 0.05)
-    gas_threshold = st.number_input("Total gas cut-off (m³/t)", 0.01, 100.0, 2.0, 0.1)
-    fi_threshold = st.number_input("Fracability index cut-off", 0.01, 1.0, 0.5, 0.01)
-    min_thickness = st.number_input("Minimum thickness (m)", 0.0, 500.0, 5.0, 0.5)
-    gap_threshold = st.number_input("Gap threshold (m)", 0.0, 100.0, 4.0, 0.5)
+    toc_threshold = st.number_input("TOC cut-off (wt. %)", 0.01, 100.0, parameter_default("toc_threshold", 5.0, 0.01, 100.0), 0.1, key="param_toc_threshold")
+    vro_threshold = st.number_input("Vro cut-off (%)", 0.01, 100.0, parameter_default("vro_threshold", 1.0, 0.01, 100.0), 0.05, key="param_vro_threshold")
+    gas_threshold = st.number_input("Total gas cut-off (m³/t)", 0.01, 100.0, parameter_default("gas_threshold", 2.0, 0.01, 100.0), 0.1, key="param_gas_threshold")
+    fi_threshold = st.number_input("Fracability index cut-off", 0.01, 1.0, parameter_default("fi_threshold", 0.5, 0.01, 1.0), 0.01, key="param_fi_threshold")
+    min_thickness = st.number_input("Minimum thickness (m)", 0.0, 500.0, parameter_default("min_thickness", 5.0, 0.0, 500.0), 0.5, key="param_min_thickness")
+    gap_threshold = st.number_input("Gap threshold (m)", 0.0, 100.0, parameter_default("gap_threshold", 4.0, 0.0, 100.0), 0.5, key="param_gap_threshold")
 with st.sidebar.expander("Overall score weights", expanded=False):
     st.caption("Must total 100%.")
-    qw = st.number_input("Quality (%)", 0, 100, 80)
-    tw = st.number_input("Thickness (%)", 0, 100, 15)
-    dw = st.number_input("Depth (%)", 0, 100, 5)
+    qw = st.number_input("Quality (%)", 0, 100, parameter_default("qw", 80, 0, 100, True), key="param_qw")
+    tw = st.number_input("Thickness (%)", 0, 100, parameter_default("tw", 15, 0, 100, True), key="param_tw")
+    dw = st.number_input("Depth (%)", 0, 100, parameter_default("dw", 5, 0, 100, True), key="param_dw")
     total_overall = qw + tw + dw
     st.caption(f"Total: {total_overall}% {'✓' if total_overall == 100 else '· adjust to 100%'}")
 with st.sidebar.expander("Quality Scoring Parameters", expanded=False):
     st.caption("Quality component weights. Must total 100%.")
-    tocw = st.number_input("TOC (%)", 0, 100, 20)
-    vrow = st.number_input("Vro (%)", 0, 100, 20)
-    gasw = st.number_input("Gas (%)", 0, 100, 20)
-    fiw = st.number_input("FI (%)", 0, 100, 20)
-    shmin_contrast_cap = st.number_input("Shmin contrast for full score (psi/ft)", 0.001, 0.200, 0.050, 0.005, format="%.3f")
-    shw = st.number_input("Shmin (%)", 0, 100, 20)
+    tocw = st.number_input("TOC (%)", 0, 100, parameter_default("tocw", 20, 0, 100, True), key="param_tocw")
+    vrow = st.number_input("Vro (%)", 0, 100, parameter_default("vrow", 20, 0, 100, True), key="param_vrow")
+    gasw = st.number_input("Gas (%)", 0, 100, parameter_default("gasw", 20, 0, 100, True), key="param_gasw")
+    fiw = st.number_input("FI (%)", 0, 100, parameter_default("fiw", 20, 0, 100, True), key="param_fiw")
+    shw = st.number_input("Shmin (%)", 0, 100, parameter_default("shw", 20, 0, 100, True), key="param_shw")
     total_quality = tocw + vrow + gasw + fiw + shw
     st.caption(f"Total: {total_quality}% {'✓' if total_quality == 100 else '· adjust to 100%'}")
+    shmin_contrast_cap = st.number_input(
+        "Shmin contrast for full score (psi/ft)", 0.001, 0.200,
+        parameter_default("shmin_contrast_cap", 0.050, 0.001, 0.200),
+        0.005, format="%.3f", key="param_shmin_contrast_cap"
+    )
+
+current_parameters = {
+    "toc_threshold": toc_threshold,
+    "vro_threshold": vro_threshold,
+    "gas_threshold": gas_threshold,
+    "fi_threshold": fi_threshold,
+    "min_thickness": min_thickness,
+    "gap_threshold": gap_threshold,
+    "qw": qw, "tw": tw, "dw": dw,
+    "tocw": tocw, "vrow": vrow, "gasw": gasw, "fiw": fiw, "shw": shw,
+    "shmin_contrast_cap": shmin_contrast_cap,
+}
+if st.sidebar.button("Save parameter set", use_container_width=True):
+    local_storage.setItem("sweet_interval_ranking_parameters", json.dumps(current_parameters))
+    st.sidebar.success("Saved in this browser. These settings will be restored next time.")
+
 run = st.sidebar.button("Run ranking", type="primary", use_container_width=True)
 
 if "result" not in st.session_state:

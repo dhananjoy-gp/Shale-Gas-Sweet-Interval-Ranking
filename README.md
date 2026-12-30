@@ -36,3 +36,7 @@ On Windows, `Run_App_Windows.bat` can be used after Python and the requirements 
 ## Version 8.7 updates
 - Restored the user-adjustable Shmin contrast for full score control under Quality Scoring Parameters.
 - Restricted sweet interval identification to depths of 1965 m and deeper. This is an internal analysis limit and is not displayed in the interface.
+
+
+### Saved parameter sets
+The app can save the current analysis parameters in the browser's local storage. The same browser automatically restores them on the next visit. Saved settings are browser-specific and are not shared across devices or browsers.
