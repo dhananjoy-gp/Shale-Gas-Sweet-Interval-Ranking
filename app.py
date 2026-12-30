@@ -147,7 +147,12 @@ if run:
                 "Shmin contrast for full score (psi/ft)": shmin_contrast_cap,
                 "quality_weight_value": qw/100,
                 "thickness_weight_value": tw/100,
-                "depth_weight_value": dw/100
+                "depth_weight_value": dw/100,
+                "toc_weight_value": tocw/100,
+                "vro_weight_value": vrow/100,
+                "gas_weight_value": gasw/100,
+                "fi_weight_value": fiw/100,
+                "shmin_weight_value": shw/100
             }
         except Exception as e:
             st.error(f"Ranking failed: {e}")
@@ -370,6 +375,56 @@ st.pyplot(fig_score, use_container_width=True)
 plt_close = plt.close
 plt_close(fig_score)
 
+# Show how the Quality Score itself is composed from its five components.
+st.subheader("Quality score comparison")
+used_quality_weights = {
+    "TOC": st.session_state.settings.get("toc_weight_value", tocw / 100),
+    "Vro": st.session_state.settings.get("vro_weight_value", vrow / 100),
+    "Gas": st.session_state.settings.get("gas_weight_value", gasw / 100),
+    "FI": st.session_state.settings.get("fi_weight_value", fiw / 100),
+    "Shmin": st.session_state.settings.get("shmin_weight_value", shw / 100),
+}
+quality_components = [
+    ("TOC_Score", "TOC", used_quality_weights["TOC"], "#2878B5"),
+    ("Vro_Score", "Vro", used_quality_weights["Vro"], "#E39A35"),
+    ("Gas_Score", "Gas", used_quality_weights["Gas"], "#4C9A70"),
+    ("FI_Score", "FI", used_quality_weights["FI"], "#9467BD"),
+    ("Shmin_Score", "Shmin", used_quality_weights["Shmin"], "#D65F5F"),
+]
+quality_plot = res[["Interval", "Quality_Score"]].copy()
+component_contributions = {}
+for score_col, label, weight, _ in quality_components:
+    values = pd.to_numeric(res[score_col], errors="coerce") if score_col in res else pd.Series(np.nan, index=res.index)
+    component_contributions[label] = values * weight
+component_frame = pd.DataFrame(component_contributions, index=res.index)
+# Match the helper's handling of unavailable component scores: renormalise
+# the available component weights for each interval.
+valid_weights = pd.DataFrame(
+    {label: pd.to_numeric(res[score_col], errors="coerce").notna().astype(float) * weight
+     for score_col, label, weight, _ in quality_components},
+    index=res.index
+)
+weight_totals = valid_weights.sum(axis=1).replace(0, np.nan)
+for _, label, _, _ in quality_components:
+    component_frame[label] = component_frame[label] / weight_totals
+fig_quality, ax_quality = plt.subplots(figsize=(10, max(3.2, 0.48 * len(quality_plot))))
+left = np.zeros(len(quality_plot))
+for _, label, _, color in quality_components:
+    vals = component_frame[label].fillna(0).to_numpy()
+    ax_quality.barh(quality_plot["Interval"], vals, left=left, label=label, color=color)
+    left += vals
+ax_quality.set_xlim(0, 1)
+ax_quality.set_xlabel("Contribution to Quality Score")
+ax_quality.set_ylabel("Interval")
+ax_quality.set_title("Quality score composition")
+ax_quality.grid(axis="x", linestyle=":", alpha=0.45)
+ax_quality.set_axisbelow(True)
+ax_quality.legend(loc="lower right", ncol=5, fontsize=8)
+ax_quality.invert_yaxis()
+fig_quality.tight_layout()
+st.pyplot(fig_quality, use_container_width=True)
+plt.close(fig_quality)
+
 st.subheader("Well-log view")
 logs = [
     "GR",
@@ -474,4 +529,58 @@ try:
     plt.close(fig)
 except Exception as e:
     st.warning(f"Plot generation issue: {e}")
+
+st.subheader("Custom interval analysis")
+st.caption("Enter a top and base measured depth to inspect any interval in the well.")
+min_select_depth = 1965.0
+max_select_depth = float(df["MD"].max())
+default_top = float(res.iloc[0]["Top_MD"])
+default_base = float(res.iloc[0]["Base_MD"])
+with st.form("custom_interval_form"):
+    col_top, col_base = st.columns(2)
+    with col_top:
+        selected_top = st.number_input(
+            "Top MD (m)", min_value=min_select_depth, max_value=max_select_depth,
+            value=max(min_select_depth, min(max_select_depth, default_top)), step=0.5,
+            key="custom_interval_top"
+        )
+    with col_base:
+        selected_base = st.number_input(
+            "Base MD (m)", min_value=min_select_depth, max_value=max_select_depth,
+            value=max(min_select_depth, min(max_select_depth, default_base)), step=0.5,
+            key="custom_interval_base"
+        )
+    show_custom_interval = st.form_submit_button("Show selected interval", type="primary")
+
+if show_custom_interval:
+    if selected_top >= selected_base:
+        st.error("Base MD must be greater than Top MD.")
+    else:
+        st.session_state.custom_interval = (float(selected_top), float(selected_base))
+
+if "custom_interval" in st.session_state:
+    custom_top, custom_base = st.session_state.custom_interval
+    interval_data = df.loc[
+        pd.to_numeric(df["MD"], errors="coerce").between(custom_top, custom_base)
+    ].copy().sort_values("MD").reset_index(drop=True)
+    st.markdown(f"**Selected interval:** {custom_top:.1f} to {custom_base:.1f} m. **Thickness:** {custom_base - custom_top:.1f} m")
+    if interval_data.empty:
+        st.warning("No data samples fall within the selected depth range.")
+    else:
+        st.caption(f"{len(interval_data):,} depth samples within the selected interval.")
+        st.markdown("**Interval data table**")
+        st.dataframe(interval_data, width="stretch", hide_index=True)
+        st.markdown("**Interval well-log figure**")
+        try:
+            custom_fig = plot_logs(
+                interval_data, logs, ymin=custom_top, ymax=custom_base,
+                color_map=color_map, x_limits=x_limits, x_labels=x_labels,
+                x_scales=x_scales, x_divisions=x_divisions, fills=fills,
+                scatter_logs=["Vro_lab", "TOC_lab", "GmC_lab"],
+                sweet_intervals=pd.DataFrame([{"Interval": "Selected interval", "Top_MD": custom_top, "Base_MD": custom_base}])
+            )
+            st.pyplot(custom_fig, use_container_width=True)
+            plt.close(custom_fig)
+        except Exception as e:
+            st.warning(f"Custom interval plot generation issue: {e}")
 
