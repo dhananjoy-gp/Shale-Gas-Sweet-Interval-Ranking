@@ -39,9 +39,7 @@ st.sidebar.header("Analysis settings")
 # Saved settings live in this browser's local storage, not on the Streamlit server.
 # They are restored automatically when the same browser opens the app again.
 local_storage = LocalStorage()
-saved_parameters_raw = local_storage.getItem(
-    "sweet_interval_ranking_parameters", key="load_sweet_interval_ranking_parameters"
-)
+saved_parameters_raw = local_storage.getItem("sweet_interval_ranking_parameters")
 try:
     if isinstance(saved_parameters_raw, str):
         saved_parameters = json.loads(saved_parameters_raw)
